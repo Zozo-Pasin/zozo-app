@@ -9,7 +9,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 function defaults() {
   return {
-    rotina: { itens: ['Acordar e beber água', 'Leitura'], checks: {}, dicaIdx: 0 },
+    rotina: { itens: ['💧 Acordar e beber água', '📖 Leitura'], checks: {}, dicaIdx: 0 },
     treino: {
       dias: [
         { id: uid(), nome: 'Treino A', exercicios: [{ id: uid(), nome: 'Supino reto', series: '4x10', carga: 40 }, { id: uid(), nome: 'Remada curvada', series: '4x10', carga: 35 }] },
@@ -28,6 +28,13 @@ function defaults() {
 let D;
 try { D = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch { D = defaults(); }
 const save = () => localStorage.setItem(KEY, JSON.stringify(D));
+// Migrações: adaptam dados antigos sem perder nada
+function migrar() {
+  D.skin.produtos.forEach(p => { if (!p.agenda) { const per = p.periodo || ''; p.agenda = {}; for (let d = 0; d < 7; d++) p.agenda[d] = { am: per.startsWith('Manhã'), pm: per === 'Noite' || per === 'Manhã e noite' }; } });
+  D.treino.dias.forEach(d => d.exercicios.forEach(e => { e.notas = e.notas || []; }));
+  D.versao = 2; save();
+}
+migrar();
 
 /* Fotos em IndexedDB */
 const idb = new Promise((res, rej) => {
@@ -60,13 +67,13 @@ const titles = { rotina: 'Rotina', treino: 'Treino', skin: 'Skin care', conhecim
 document.querySelectorAll('.tabbar button').forEach(b => b.onclick = () => { tab = b.dataset.tab; document.querySelectorAll('.tabbar button').forEach(x => x.classList.toggle('active', x === b)); render(); window.scrollTo(0, 0); });
 function openSheet(html, onMount) { $('#sheet').innerHTML = html; $('#modal').classList.remove('hidden'); onMount && onMount($('#sheet')); }
 function closeSheet() { $('#modal').classList.add('hidden'); $('#sheet').innerHTML = ''; }
-$('#modal').onclick = e => { if (e.target.id === 'modal') closeSheet(); };
+function closeAndRefresh() { closeSheet(); render(); }
+$('#modal').onclick = e => { if (e.target.id === 'modal') closeAndRefresh(); };
 const render = () => { $('#title').textContent = titles[tab]; ({ rotina: rRotina, treino: rTreino, skin: rSkin, conhecimento: rConh, closet: rCloset })[tab](); };
 function seg(key, opts) { return `<div class="seg">${opts.map(([v, l]) => `<button data-seg="${key}" data-v="${v}" class="${sub[key] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`; }
 view.addEventListener('click', e => { const b = e.target.closest('[data-seg]'); if (b) { sub[b.dataset.seg] = b.dataset.v; render(); } });
 
 /* ===== Assistente (dicas por regras, sem internet) ===== */
-function usaNo(p, kind) { return p.periodo === 'Manhã e noite' || (kind === 'skinAM' ? p.periodo === 'Manhã' : p.periodo === 'Noite'); }
 function dropLevel(p) { return Math.max(0, 1 - p.usados / Math.max(1, p.usosTotais)); }
 function usoInfo(r) { const ult = r.usos.length ? r.usos[r.usos.length - 1] : null; const desde = daysBetween(ult || r.criado, today()); const em90 = r.usos.filter(d => daysBetween(d, today()) <= 90).length; return { ult, desde, em90 }; }
 function motivosDoacao(r) {
@@ -111,28 +118,56 @@ function dicas() {
 }
 
 /* ===== ROTINA ===== */
+const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const dowHoje = () => new Date().getDay();
+function goTo(t, subv) { if (subv) Object.assign(sub, subv); document.querySelector(`.tabbar [data-tab=${t}]`).click(); }
+function produtosDe(dow, per) { return D.skin.produtos.filter(p => p.agenda?.[dow]?.[per]); }
 function rRotina() {
   const c = D.rotina.checks[today()] || {};
   const ds = dicas(); const i = (D.rotina.dicaIdx || 0) % ds.length; const [dt, dx] = ds[i];
-  const td = treinoDoDia();
+  const td = treinoDoDia(); const dow = dowHoje();
+  const am = produtosDe(dow, 'am'), pm = produtosDe(dow, 'pm');
+  const lendo = D.conhecimento.itens.filter(x => x.status === 'andamento').slice(0, 3);
+  const sugRoupa = [...D.closet.roupas].sort((a, b) => usoInfo(b).desde - usoInfo(a).desde)[0];
+  const feitos = [c.treino, c.skinAM, c.skinPM].filter(Boolean).length;
+  const box = (k, on) => `<button class="ckbox ${on ? 'on' : ''}" data-ck="${k}" aria-label="Marcar">${on ? '✓' : ''}</button>`;
   view.innerHTML = `
-  <p class="muted">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-  <button class="check ${c.treino ? 'done' : ''}" id="ckT"><span class="box">${c.treino ? '✓' : ''}</span><span class="grow">Treinei<br><span class="muted">${td ? esc(td.nome) : 'Sem treino cadastrado'} · ${streak('treino')} dia(s) seguidos</span></span></button>
-  <button class="check ${c.skinAM ? 'done' : ''}" id="ckSA"><span class="box">${c.skinAM ? '✓' : ''}</span><span class="grow">Skin care da manhã ☀️</span></button>
-  <button class="check ${c.skinPM ? 'done' : ''}" id="ckSP"><span class="box">${c.skinPM ? '✓' : ''}</span><span class="grow">Skin care da noite 🌙<br><span class="muted">${streak('skin')} dia(s) completos seguidos</span></span></button>
+  <div class="row between"><p class="muted" style="margin:6px 0">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p><span class="chip ${feitos === 3 ? 'ok' : ''}">${feitos}/3 hoje</span></div>
+  <div class="prog"><div style="width:${feitos / 3 * 100}%"></div></div>
+
+  <div class="tile t-treino ${c.treino ? 'done' : ''}" data-go="treino">
+    <div class="tile-ic">🏋️</div>
+    <div class="grow"><b>${td ? esc(td.nome) : 'Treino'}</b><div class="muted small">${td ? td.exercicios.length + ' exercícios' : 'Cadastre suas fichas'} · 🔥 ${streak('treino')} dia(s)</div></div>
+    ${box('treino', c.treino)}
+  </div>
+
+  <div class="tile t-skin ${c.skinAM && c.skinPM ? 'done' : ''}" data-go="skin">
+    <div class="tile-ic">💧</div>
+    <div class="grow"><b>Skin care</b>
+      <div class="skin-line"><span>☀️ ${am.length ? am.map(p => esc(p.nome)).join(', ') : 'nada hoje'}</span>${box('skinAM', c.skinAM)}</div>
+      <div class="skin-line"><span>🌙 ${pm.length ? pm.map(p => esc(p.nome)).join(', ') : 'nada hoje'}</span>${box('skinPM', c.skinPM)}</div>
+    </div>
+  </div>
+
   <div class="tip"><b>${dt}</b>${esc(dx)}<div class="row between" style="margin-top:8px"><span class="muted small">${i + 1} de ${ds.length}</span><button class="btn-sm" id="nextTip">Próxima dica →</button></div></div>
+
+  <div class="two">
+    <div class="tile mini" data-go="conhecimento"><div class="tile-ic">📚</div><div class="grow"><b>Continuar</b>${lendo.length ? lendo.map(x => `<div class="muted small ell">${esc(x.titulo)}${x.progresso ? ' · ' + esc(x.progresso) : ''}</div>`).join('') : '<div class="muted small">Nada em andamento</div>'}</div></div>
+    <div class="tile mini" data-go="closet"><div class="tile-ic">👕</div><div class="grow"><b>Closet</b><div class="muted small ell">${sugRoupa ? 'Que tal usar: ' + esc(sugRoupa.nome) : 'Adicione suas roupas'}</div></div></div>
+  </div>
+
   <div class="card"><h2>Minha rotina <button class="btn-sm" id="editR">Editar</button></h2>
-  <ul class="list">${D.rotina.itens.map(t => `<li>• ${esc(t)}</li>`).join('') || '<li class="muted">Nada ainda</li>'}</ul></div>`;
-  $('#ckT').onclick = () => toggleCheck('treino');
-  $('#ckSA').onclick = () => toggleCheck('skinAM');
-  $('#ckSP').onclick = () => toggleCheck('skinPM');
+  <div class="rot-grid">${D.rotina.itens.map(t => { const m = t.match(/^(\p{Extended_Pictographic}️?)\s*(.*)$/u); return `<div class="rot-item"><span class="rot-ic">${m ? m[1] : '•'}</span><span>${esc(m ? m[2] : t)}</span></div>`; }).join('') || '<p class="muted">Nada ainda</p>'}</div>
+  <p class="muted small" style="margin:8px 0 0">Dica: comece cada item com um emoji (ex: "📖 Ler 20 páginas").</p></div>`;
+  view.querySelectorAll('[data-ck]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleCheck(b.dataset.ck); });
+  view.querySelectorAll('[data-go]').forEach(t => t.onclick = () => goTo(t.dataset.go));
   $('#nextTip').onclick = () => { D.rotina.dicaIdx = (i + 1); save(); rRotina(); };
-  $('#editR').onclick = () => openSheet(`<h2>Editar rotina</h2><label>Um item por linha</label><textarea id="rt" style="min-height:220px">${esc(D.rotina.itens.join('\n'))}</textarea><button class="btn-acc" id="ok" style="width:100%">Salvar</button>`, s => s.querySelector('#ok').onclick = () => { D.rotina.itens = s.querySelector('#rt').value.split('\n').map(x => x.trim()).filter(Boolean); save(); closeSheet(); render(); });
+  $('#editR').onclick = () => openSheet(`<h2>Editar rotina</h2><label>Um item por linha. Comece com um emoji para ficar visual.</label><textarea id="rt" style="min-height:240px">${esc(D.rotina.itens.join('\n'))}</textarea><button class="btn-acc" id="ok" style="width:100%">Salvar</button>`, s => s.querySelector('#ok').onclick = () => { D.rotina.itens = s.querySelector('#rt').value.split('\n').map(x => x.trim()).filter(Boolean); save(); closeSheet(); render(); });
 }
 function toggleCheck(kind) {
   const k = today(); const c = D.rotina.checks[k] = D.rotina.checks[k] || {};
   c[kind] = !c[kind];
-  if (kind === 'skinAM' || kind === 'skinPM') D.skin.produtos.forEach(p => { if (p.ativo !== false && usaNo(p, kind)) p.usados = Math.max(0, p.usados + (c[kind] ? 1 : -1)); });
+  if (kind === 'skinAM' || kind === 'skinPM') produtosDe(dowHoje(), kind === 'skinAM' ? 'am' : 'pm').forEach(p => { p.usados = Math.max(0, p.usados + (c[kind] ? 1 : -1)); });
   if (kind === 'treino') {
     if (c.treino) { const td = treinoDoDia(); if (td && !D.treino.historico.some(h => h.data === k)) { const cargas = {}; td.exercicios.forEach(e => cargas[e.id] = +e.carga || 0); D.treino.historico.push({ data: k, diaId: td.id, cargas }); } D.treino.proximo = null; }
     else D.treino.historico = D.treino.historico.filter(h => h.data !== k);
@@ -142,43 +177,55 @@ function toggleCheck(kind) {
 
 /* ===== TREINO ===== */
 function rTreino() {
-  view.innerHTML = seg('treino', [['hoje', 'Hoje'], ['graficos', 'Evolução'], ['fichas', 'Fichas'], ['sugestoes', 'Sugestões'], ['notas', 'Notas']]) + '<div id="tv"></div>';
+  if (sub.treino !== 'hoje' && sub.treino !== 'graficos' && sub.treino !== 'fichas') sub.treino = 'hoje';
+  view.innerHTML = seg('treino', [['hoje', 'Hoje'], ['graficos', 'Evolução'], ['fichas', 'Fichas']]) + '<div id="tv"></div>';
   const tv = $('#tv');
   const s = sub.treino;
   if (s === 'hoje') {
     const td = treinoDoDia(); const feito = D.rotina.checks[today()]?.treino;
     if (!td) { tv.innerHTML = `<div class="empty">Crie sua primeira ficha em "Fichas".</div>`; return; }
     tv.innerHTML = `<div class="card"><h2>${esc(td.nome)} ${feito ? '<span class="chip ok">Feito hoje</span>' : ''}</h2>
-      <p class="muted small">Ajuste a carga se mudou. Ela fica salva no gráfico quando você der check.</p>
-      ${td.exercicios.map(e => `<div class="ex-row" style="padding:8px 0;border-bottom:1px solid #2a2d3c"><div><b>${esc(e.nome)}</b><div class="muted small">${esc(e.series)}</div></div><div class="row"><input class="pill-input" type="number" inputmode="decimal" data-ex="${e.id}" value="${e.carga ?? ''}"> kg</div></div>`).join('')}
+      <p class="muted small">Toque no exercício para ver notas, dicas e evolução. Ajuste a carga aqui se mudou.</p>
+      ${td.exercicios.map(e => `<div class="ex-row" style="padding:8px 0;border-bottom:1px solid #2a2d3c"><div data-exo="${e.id}" style="cursor:pointer"><b>${esc(e.nome)}</b> <span class="muted">›</span><div class="muted small">${esc(e.series)}${e.notas?.length ? ' · 📝 ' + e.notas.length : ''}</div></div><div class="row"><input class="pill-input" type="number" inputmode="decimal" data-ex="${e.id}" value="${e.carga ?? ''}"> kg</div></div>`).join('')}
       <div class="row" style="margin-top:12px;gap:8px"><button class="${feito ? '' : 'btn-acc'}" id="done" style="flex:1">${feito ? 'Desmarcar' : '✓ Treinei'}</button>
       ${D.treino.dias.length > 1 && !feito ? `<select id="trocar" style="flex:1;margin:0"><option value="">Trocar treino…</option>${D.treino.dias.map(d => `<option value="${d.id}">${esc(d.nome)}</option>`).join('')}</select>` : ''}</div></div>`;
     tv.querySelectorAll('[data-ex]').forEach(inp => inp.onchange = () => { const e = td.exercicios.find(x => x.id === inp.dataset.ex); e.carga = +inp.value; const h = D.treino.historico.find(x => x.data === today()); if (h) h.cargas[e.id] = e.carga; save(); });
+    tv.querySelectorAll('[data-exo]').forEach(el => el.onclick = () => abrirExercicio(td.exercicios.find(x => x.id === el.dataset.exo)));
     tv.querySelector('#done').onclick = () => toggleCheck('treino');
     const tr = tv.querySelector('#trocar'); if (tr) tr.onchange = () => { if (tr.value) { D.treino.proximo = tr.value; save(); rTreino(); } };
   }
   if (s === 'graficos') {
-    const exs = D.treino.dias.flatMap(d => d.exercicios.map(e => ({ ...e, dia: d.nome })));
+    const dias = D.treino.dias; if (!dias.length) { tv.innerHTML = '<div class="empty">Sem fichas ainda.</div>'; return; }
+    if (!dias.find(d => d.id === sub.evo)) sub.evo = dias[0].id;
+    const d = dias.find(x => x.id === sub.evo);
     const freq = {}; D.treino.historico.forEach(h => { const w = h.data.slice(0, 7); freq[w] = (freq[w] || 0) + 1; });
-    tv.innerHTML = `<div class="card"><h2>Treinos por mês</h2>${barChart(Object.entries(freq).slice(-6))}</div>` +
-      (exs.map(e => { const pts = D.treino.historico.filter(h => h.cargas && e.id in h.cargas).map(h => [h.data, +h.cargas[e.id]]); return `<div class="card"><h2>${esc(e.nome)} <span class="muted small">${esc(e.dia)}</span></h2>${pts.length < 2 ? '<p class="muted small">Dê check em pelo menos 2 treinos para ver o gráfico.</p>' : lineChart(pts)}</div>`; }).join('') || '<div class="empty">Sem exercícios ainda.</div>');
+    tv.innerHTML = `<div class="seg">${dias.map(x => `<button data-evo="${x.id}" class="${x.id === d.id ? 'on' : ''}">${esc(x.nome)}</button>`).join('')}</div>` +
+      (d.exercicios.map(e => { const pts = D.treino.historico.filter(h => h.cargas && e.id in h.cargas).map(h => [h.data, +h.cargas[e.id]]); return `<div class="card" data-exo="${e.id}" style="cursor:pointer"><h2>${esc(e.nome)} <span class="muted">›</span></h2>${pts.length < 2 ? '<p class="muted small">Dê check em pelo menos 2 treinos para ver o gráfico.</p>' : lineChart(pts)}</div>`; }).join('') || '<div class="empty">Sem exercícios nessa ficha.</div>') +
+      `<div class="card"><h2>Treinos por mês <span class="muted small">todas as fichas</span></h2>${barChart(Object.entries(freq).slice(-6))}</div>`;
+    tv.querySelectorAll('[data-evo]').forEach(b => b.onclick = () => { sub.evo = b.dataset.evo; rTreino(); });
+    tv.querySelectorAll('[data-exo]').forEach(el => el.onclick = () => abrirExercicio(d.exercicios.find(x => x.id === el.dataset.exo)));
   }
   if (s === 'fichas') {
-    tv.innerHTML = D.treino.dias.map(d => `<div class="card"><h2>${esc(d.nome)} <button class="btn-sm" data-edit="${d.id}">Editar</button></h2><ul class="list">${d.exercicios.map(e => `<li><span class="grow">${esc(e.nome)}</span><span class="muted small">${esc(e.series)} · ${e.carga ?? '-'} kg</span></li>`).join('')}</ul></div>`).join('') + `<button class="btn-acc" id="novo" style="width:100%">+ Nova ficha</button>`;
+    tv.innerHTML = D.treino.dias.map(d => `<div class="card"><h2>${esc(d.nome)} <button class="btn-sm" data-edit="${d.id}">Editar</button></h2><ul class="list">${d.exercicios.map(e => `<li data-exo="${e.id}" style="cursor:pointer"><span class="grow">${esc(e.nome)}</span><span class="muted small">${esc(e.series)} · ${e.carga ?? '-'} kg ›</span></li>`).join('')}</ul></div>`).join('') + `<button class="btn-acc" id="novo" style="width:100%">+ Nova ficha</button>`;
     tv.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editFicha(D.treino.dias.find(d => d.id === b.dataset.edit)));
+    tv.querySelectorAll('[data-exo]').forEach(el => el.onclick = () => abrirExercicio(D.treino.dias.flatMap(d => d.exercicios).find(x => x.id === el.dataset.exo)));
     tv.querySelector('#novo').onclick = () => editFicha(null);
   }
-  if (s === 'sugestoes') {
-    tv.innerHTML = `<div class="card"><h2>Sugestões rápidas</h2><ul class="list">${D.treino.sugestoes.map((x, i) => `<li><span class="grow">💡 ${esc(x)}</span><button class="btn-sm btn-del" data-del="${i}">✕</button></li>`).join('')}</ul><div class="row" style="margin-top:8px"><input id="ns" placeholder="Nova sugestão" style="margin:0"><button class="btn-acc" id="add">+</button></div></div>`;
-    tv.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { D.treino.sugestoes.splice(+b.dataset.del, 1); save(); rTreino(); });
-    tv.querySelector('#add').onclick = () => { const v = tv.querySelector('#ns').value.trim(); if (v) { D.treino.sugestoes.push(v); save(); rTreino(); } };
-  }
-  if (s === 'notas') {
-    tv.innerHTML = `<div class="card"><textarea id="nt" placeholder="Como foi o treino? Dores, sensações, ideias…"></textarea><button class="btn-acc" id="add" style="width:100%">Salvar nota</button></div>` +
-      [...D.treino.notas].reverse().map(n => `<div class="card"><div class="row between"><span class="muted small">${fmtDate(n.data)}</span><button class="btn-sm btn-del" data-del="${n.id}">Apagar</button></div><p style="white-space:pre-wrap;margin:6px 0 0">${esc(n.texto)}</p></div>`).join('');
-    tv.querySelector('#add').onclick = () => { const v = tv.querySelector('#nt').value.trim(); if (v) { D.treino.notas.push({ id: uid(), texto: v, data: today() }); save(); rTreino(); } };
-    tv.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (confirm('Apagar nota?')) { D.treino.notas = D.treino.notas.filter(n => n.id !== b.dataset.del); save(); rTreino(); } });
-  }
+}
+function abrirExercicio(e) {
+  if (!e) return; e.notas = e.notas || [];
+  const draw = s => {
+    const pts = D.treino.historico.filter(h => h.cargas && e.id in h.cargas).map(h => [h.data, +h.cargas[e.id]]);
+    s.innerHTML = `<h2>${esc(e.nome)}</h2><p class="muted small" style="margin-top:-6px">${esc(e.series)} · ${e.carga ?? '-'} kg</p>
+    ${pts.length >= 2 ? lineChart(pts) : '<p class="muted small">O gráfico aparece depois de 2 treinos com check.</p>'}
+    <h3>Notas e dicas</h3>
+    ${e.notas.length ? `<ul class="list">${[...e.notas].reverse().map(n => `<li><div class="grow"><div style="white-space:pre-wrap">${esc(n.texto)}</div><div class="muted small">${fmtDate(n.data)}</div></div><button class="btn-sm btn-del" data-del="${n.id}">✕</button></li>`).join('')}</ul>` : '<p class="muted small">Nenhuma nota ainda. Ex: "pegada mais fechada", "subir para 45 kg semana que vem".</p>'}
+    <textarea id="nt" placeholder="Nova nota ou dica…" style="min-height:70px"></textarea>
+    <button class="btn-acc" id="add" style="width:100%">Salvar nota</button>`;
+    s.querySelector('#add').onclick = () => { const v = s.querySelector('#nt').value.trim(); if (v) { e.notas.push({ id: uid(), texto: v, data: today() }); save(); draw(s); } };
+    s.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { e.notas = e.notas.filter(n => n.id !== b.dataset.del); save(); draw(s); });
+  };
+  openSheet('', draw);
 }
 function editFicha(d) {
   const novo = !d; d = d ? JSON.parse(JSON.stringify(d)) : { id: uid(), nome: '', exercicios: [] };
@@ -220,36 +267,56 @@ function dropSVG(level) {
   <rect x="0" y="${38 - 36 * lvl}" width="30" height="38" fill="${col}" clip-path="url(#${id})"/><path d="M15 2 C15 2 3 16 3 24 a12 12 0 0 0 24 0 C27 16 15 2 15 2Z" fill="none" stroke="${col}" stroke-width="2"/></svg>`;
 }
 function nivelTxt(l) { return l <= .05 ? 'Vazio' : l <= .2 ? 'Quase vazio' : l <= .5 ? 'Meio cheio' : l <= .85 ? 'Quase cheio' : 'Cheio'; }
+function prodLi(p) { const l = dropLevel(p); return `<li data-p="${p.id}" style="cursor:pointer">${dropSVG(l)}<div class="grow"><b>${esc(p.nome)}</b><div class="muted small">${resumoAgenda(p)}</div></div><span class="chip ${l <= .2 ? 'bad' : l <= .5 ? 'warn' : ''}">${nivelTxt(l)}</span></li>`; }
+function resumoAgenda(p) {
+  const a = p.agenda || {}; const am = [], pm = [];
+  for (let d = 0; d < 7; d++) { if (a[d]?.am) am.push(d); if (a[d]?.pm) pm.push(d); }
+  const f = l => l.length === 7 ? 'todo dia' : l.length ? l.map(d => DIAS[d]).join(', ') : '';
+  return [am.length ? '☀️ ' + f(am) : '', pm.length ? '🌙 ' + f(pm) : ''].filter(Boolean).join(' · ') || 'Fora do calendário';
+}
 function rSkin() {
-  const c = D.rotina.checks[today()] || {};
-  view.innerHTML = `<button class="check ${c.skinAM ? 'done' : ''}" id="ckA"><span class="box">${c.skinAM ? '✓' : ''}</span>Skin care da manhã ☀️</button>
-  <button class="check ${c.skinPM ? 'done' : ''}" id="ckP"><span class="box">${c.skinPM ? '✓' : ''}</span>Skin care da noite 🌙</button>
-  <p class="muted small">Cada check gasta um uso dos produtos daquele período. A gota mostra quanto ainda tem.</p>
-  <div class="card"><h2>Meus produtos <button class="btn-sm" id="novo">+ Produto</button></h2><ul class="list">${D.skin.produtos.map(p => { const l = dropLevel(p); return `<li data-p="${p.id}" style="cursor:pointer${p.ativo === false ? ';opacity:.5' : ''}">${dropSVG(l)}<div class="grow"><b>${esc(p.nome)}</b><div class="muted small">${esc(p.periodo || '')}${p.ativo === false ? ' · pausado' : ''}</div></div><span class="chip ${l <= .2 ? 'bad' : l <= .5 ? 'warn' : ''}">${nivelTxt(l)}</span></li>`; }).join('') || '<li class="muted">Adicione seus produtos</li>'}</ul></div>`;
-  $('#ckA').onclick = () => toggleCheck('skinAM');
-  $('#ckP').onclick = () => toggleCheck('skinPM');
+  if (sub.skinDia == null) sub.skinDia = dowHoje();
+  const d = sub.skinDia, ehHoje = d === dowHoje(); const c = D.rotina.checks[today()] || {};
+  const per = (k, nome) => { const l = produtosDe(d, k); const ck = k === 'am' ? 'skinAM' : 'skinPM';
+    return `<div class="card"><h2>${nome} ${ehHoje ? `<button class="ckbox ${c[ck] ? 'on' : ''}" data-ck="${ck}">${c[ck] ? '✓' : ''}</button>` : ''}</h2><ul class="list">${l.map(prodLi).join('') || '<li class="muted">Nenhum produto</li>'}</ul></div>`; };
+  view.innerHTML = `<div class="seg">${DIAS.map((n, i) => `<button data-dia="${i}" class="${i === d ? 'on' : ''}">${n}${i === dowHoje() ? ' •' : ''}</button>`).join('')}</div>
+  ${ehHoje ? '' : `<p class="muted small">Vendo ${DIAS[d]}. O check só aparece no dia de hoje.</p>`}
+  ${per('am', '☀️ Manhã')}${per('pm', '🌙 Noite')}
+  <div class="card"><h2>Todos os produtos <button class="btn-sm" id="novo">+ Produto</button></h2><ul class="list">${D.skin.produtos.map(prodLi).join('') || '<li class="muted">Adicione seus produtos</li>'}</ul></div>
+  <p class="muted small">Cada check gasta um uso dos produtos daquele período do dia. A gota mostra quanto ainda tem.</p>`;
+  view.querySelectorAll('[data-dia]').forEach(b => b.onclick = () => { sub.skinDia = +b.dataset.dia; rSkin(); });
+  view.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => toggleCheck(b.dataset.ck));
   $('#novo').onclick = () => editProduto(null);
   view.querySelectorAll('[data-p]').forEach(li => li.onclick = () => editProduto(D.skin.produtos.find(p => p.id === li.dataset.p)));
 }
 function editProduto(p) {
-  const novo = !p; p = p || { id: uid(), nome: '', periodo: 'Manhã', usosTotais: 60, usados: 0, ativo: true };
+  const novo = !p; p = p ? { ...p, agenda: JSON.parse(JSON.stringify(p.agenda || {})) } : { id: uid(), nome: '', usosTotais: 60, usados: 0, agenda: {} };
+  if (novo && sub.skinDia != null) p.agenda[sub.skinDia] = { am: true, pm: false };
   const lvl = Math.round(dropLevel(p) * 100);
-  openSheet(`<h2>${novo ? 'Novo produto' : esc(p.nome)}</h2><label>Nome</label><input id="n" value="${esc(p.nome)}" placeholder="Ex: Sérum vitamina C">
-  <label>Quando usa</label><select id="per">${['Manhã', 'Noite', 'Manhã e noite', 'Às vezes (não gasta no check)'].map(o => `<option ${p.periodo === o ? 'selected' : ''}>${o}</option>`).join('')}</select>
-  <label>Quantas aplicações dura um frasco (aproximado)</label><input id="tot" type="number" inputmode="numeric" value="${p.usosTotais}">
-  <label>Nível atual: <b id="lv">${lvl}%</b></label><input id="nv" type="range" min="0" max="100" value="${lvl}">
-  <label class="row" style="margin:6px 0 14px"><input type="checkbox" id="at" style="width:auto;margin:0" ${p.ativo !== false ? 'checked' : ''}> Gastar um uso quando eu der check</label>
-  <button class="btn-acc" id="ok" style="width:100%">Salvar</button>${novo ? '' : `<button id="refil" style="width:100%;margin-top:8px">🔄 Comprei um novo (encher)</button><button class="btn-del" id="del" style="width:100%;margin-top:8px">Apagar produto</button>`}`, s => {
+  const draw = s => {
+    s.innerHTML = `<h2>${novo ? 'Novo produto' : esc(p.nome)}</h2><label>Nome</label><input id="n" value="${esc(p.nome)}" placeholder="Ex: Sérum vitamina C">
+    <label>Quando usa (toque para marcar)</label>
+    <div class="agenda"><span></span><span class="muted small">☀️</span><span class="muted small">🌙</span>
+    ${DIAS.map((n, i) => `<span>${n}</span><button data-ag="${i}-am" class="${p.agenda[i]?.am ? 'on' : ''}">${p.agenda[i]?.am ? '✓' : ''}</button><button data-ag="${i}-pm" class="${p.agenda[i]?.pm ? 'on' : ''}">${p.agenda[i]?.pm ? '✓' : ''}</button>`).join('')}</div>
+    <div class="row" style="gap:6px;margin:8px 0 12px"><button class="btn-sm" data-all="am">Toda manhã</button><button class="btn-sm" data-all="pm">Toda noite</button><button class="btn-sm" data-all="x">Limpar</button></div>
+    <label>Quantas aplicações dura um frasco (aproximado)</label><input id="tot" type="number" inputmode="numeric" value="${p.usosTotais}">
+    <label>Nível atual: <b id="lv">${lvl}%</b></label><input id="nv" type="range" min="0" max="100" value="${lvl}">
+    <button class="btn-acc" id="ok" style="width:100%">Salvar</button>${novo ? '' : `<button id="refil" style="width:100%;margin-top:8px">🔄 Comprei um novo (encher)</button><button class="btn-del" id="del" style="width:100%;margin-top:8px">Apagar produto</button>`}`;
+    const grab = () => { p.nome = s.querySelector('#n').value; p.usosTotais = Math.max(1, +s.querySelector('#tot').value || 60); p._nv = +s.querySelector('#nv').value; };
+    s.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => { grab(); const [d, k] = b.dataset.ag.split('-'); p.agenda[d] = p.agenda[d] || {}; p.agenda[d][k] = !p.agenda[d][k]; draw(s); s.querySelector('#nv').value = p._nv; s.querySelector('#lv').textContent = p._nv + '%'; });
+    s.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { grab(); const k = b.dataset.all; for (let d = 0; d < 7; d++) { p.agenda[d] = p.agenda[d] || {}; if (k === 'x') p.agenda[d] = {}; else p.agenda[d][k] = true; } draw(s); s.querySelector('#nv').value = p._nv; s.querySelector('#lv').textContent = p._nv + '%'; });
     s.querySelector('#nv').oninput = e => s.querySelector('#lv').textContent = e.target.value + '%';
-    s.querySelector('#ok').onclick = () => { p.nome = s.querySelector('#n').value.trim() || 'Produto'; p.periodo = s.querySelector('#per').value; p.usosTotais = Math.max(1, +s.querySelector('#tot').value || 60); p.usados = Math.round(p.usosTotais * (1 - s.querySelector('#nv').value / 100)); p.ativo = s.querySelector('#at').checked; if (novo) D.skin.produtos.push(p); save(); closeSheet(); render(); };
-    const r = s.querySelector('#refil'); if (r) r.onclick = () => { p.usados = 0; save(); closeSheet(); render(); };
+    s.querySelector('#ok').onclick = () => { grab(); p.nome = p.nome.trim() || 'Produto'; p.usados = Math.round(p.usosTotais * (1 - p._nv / 100)); delete p._nv; const i = D.skin.produtos.findIndex(x => x.id === p.id); if (i >= 0) D.skin.produtos[i] = p; else D.skin.produtos.push(p); save(); closeSheet(); render(); };
+    const r = s.querySelector('#refil'); if (r) r.onclick = () => { const o = D.skin.produtos.find(x => x.id === p.id); o.usados = 0; save(); closeSheet(); render(); };
     const d = s.querySelector('#del'); if (d) d.onclick = () => { if (confirm('Apagar produto?')) { D.skin.produtos = D.skin.produtos.filter(x => x.id !== p.id); save(); closeSheet(); render(); } };
-  });
+  };
+  openSheet('', draw);
 }
 
 /* ===== CONHECIMENTO ===== */
 const tipos = { livro: '📖 Livro', filme: '🎬 Filme', serie: '📺 Série' };
 const stars = n => n ? `<span class="stars">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>` : '';
+async function fillImgs(root) { for (const el of root.querySelectorAll('[data-img]')) { const u = await fotoURL(el.dataset.img); if (u) el.innerHTML = `<img src="${u}" alt="">`; } }
 function rConh() {
   const s = sub.conhecimento; const C = D.conhecimento;
   const filtro = sub.conhTipo || 'todos';
@@ -258,7 +325,7 @@ function rConh() {
     `<div class="seg">${[['todos', 'Todos'], ...Object.entries(tipos)].map(([v, l]) => `<button data-tp="${v}" class="${filtro === v ? 'on' : ''}">${l}</button>`).join('')}</div><div id="cv"></div><button class="btn-acc" id="novo" style="width:100%;margin-top:6px">+ Adicionar</button>`;
   view.querySelectorAll('[data-tp]').forEach(b => b.onclick = () => { sub.conhTipo = b.dataset.tp; rConh(); });
   const cv = $('#cv');
-  const card = i => `<li data-i="${i.id}" style="cursor:pointer"><div class="grow"><b>${esc(i.titulo)}</b><div class="muted small">${tipos[i.tipo]}${i.progresso ? ' · parei em ' + esc(i.progresso) : ''}</div>${stars(i.nota)}</div>${i.status === 'andamento' ? '<span class="chip warn">Em andamento</span>' : ''}</li>`;
+  const card = i => `<li data-i="${i.id}" style="cursor:pointer"><div class="capa" ${i.capaId ? `data-img="${i.capaId}"` : ''}>${tipos[i.tipo].split(' ')[0]}</div><div class="grow"><b>${esc(i.titulo)}</b><div class="muted small">${tipos[i.tipo]}${i.progresso && i.status === 'andamento' ? ' · parei em ' + esc(i.progresso) : ''}</div>${stars(i.nota)}</div></li>`;
   if (s === 'andamento' || s === 'concluido') { const l = itens.filter(i => i.status === s); cv.innerHTML = `<div class="card"><ul class="list">${l.map(card).join('') || '<li class="muted">Nada aqui ainda</li>'}</ul></div>`; }
   if (s === 'listas') {
     cv.innerHTML = C.listas.map(nome => { const l = itens.filter(i => i.status === 'quero' && i.lista === nome); return `<div class="card"><h2>${esc(nome)} <button class="btn-sm btn-del" data-dl="${esc(nome)}">Apagar lista</button></h2><ul class="list">${l.map(card).join('') || '<li class="muted">Vazia</li>'}</ul></div>`; }).join('') +
@@ -268,14 +335,17 @@ function rConh() {
   }
   cv.querySelectorAll('[data-i]').forEach(li => li.onclick = () => editItem(C.itens.find(i => i.id === li.dataset.i)));
   $('#novo').onclick = () => editItem(null);
+  fillImgs(cv);
 }
 function editItem(it) {
   const C = D.conhecimento; const novo = !it;
   it = it ? { ...it } : { id: uid(), tipo: 'livro', titulo: '', status: sub.conhecimento === 'listas' ? 'quero' : sub.conhecimento, nota: 0, progresso: '', lista: C.listas[0] || '', comentario: '' };
-  const draw = s => {
+  let novaCapa = null;
+  const draw = async s => {
     s.innerHTML = `<h2>${novo ? 'Adicionar' : 'Editar'}</h2>
-    <div class="seg">${Object.entries(tipos).map(([v, l]) => `<button data-t="${v}" class="${it.tipo === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <label>Título</label><input id="ti" value="${esc(it.titulo)}">
+    <div class="row" style="align-items:flex-start;gap:12px"><label class="capa big" id="capaBox" ${it.capaId && !novaCapa ? `data-img="${it.capaId}"` : ''}>${novaCapa ? `<img src="${novaCapa}">` : '📷<span class="small">Capa</span>'}<input type="file" accept="image/*" id="cf" style="display:none"></label>
+    <div class="grow"><div class="seg">${Object.entries(tipos).map(([v, l]) => `<button data-t="${v}" class="${it.tipo === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <label>Título</label><input id="ti" value="${esc(it.titulo)}"></div></div>
     <label>Status</label><div class="seg">${[['quero', 'Quero consumir'], ['andamento', 'Em andamento'], ['concluido', 'Concluído']].map(([v, l]) => `<button data-s="${v}" class="${it.status === v ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${it.status === 'quero' ? `<label>Lista</label><select id="li">${C.listas.map(l => `<option ${it.lista === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}
     ${it.status === 'andamento' ? `<label>Onde parei</label><input id="pr" value="${esc(it.progresso)}" placeholder="${it.tipo === 'livro' ? 'Pág. 120' : it.tipo === 'serie' ? 'T2 E5' : '1h10min'}">` : ''}
@@ -283,11 +353,13 @@ function editItem(it) {
     <label>Comentário</label><textarea id="co" placeholder="O que achei…">${esc(it.comentario)}</textarea>
     <button class="btn-acc" id="ok" style="width:100%">Salvar</button>${novo ? '' : '<button class="btn-del" id="del" style="width:100%;margin-top:8px">Apagar</button>'}`;
     const grab = () => { it.titulo = s.querySelector('#ti').value; it.comentario = s.querySelector('#co').value; const pr = s.querySelector('#pr'); if (pr) it.progresso = pr.value; const li = s.querySelector('#li'); if (li) it.lista = li.value; };
+    s.querySelector('#cf').onchange = async e => { const f = e.target.files[0]; if (f) { grab(); novaCapa = await resizeImage(f, 600); draw(s); } };
     s.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { grab(); it.tipo = b.dataset.t; draw(s); });
     s.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { grab(); it.status = b.dataset.s; draw(s); });
     s.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { grab(); it.nota = it.nota === +b.dataset.n ? 0 : +b.dataset.n; draw(s); });
-    s.querySelector('#ok').onclick = () => { grab(); if (!it.titulo.trim()) return alert('Coloque um título'); it.atualizado = today(); const i = C.itens.findIndex(x => x.id === it.id); if (i >= 0) C.itens[i] = it; else C.itens.push(it); save(); closeSheet(); render(); };
-    const d = s.querySelector('#del'); if (d) d.onclick = () => { if (confirm('Apagar?')) { C.itens = C.itens.filter(x => x.id !== it.id); save(); closeSheet(); render(); } };
+    s.querySelector('#ok').onclick = async () => { grab(); if (!it.titulo.trim()) return alert('Coloque um título'); if (novaCapa) { if (it.capaId) await delFoto(it.capaId); it.capaId = uid(); await putFoto(it.capaId, novaCapa); fotoCache[it.capaId] = novaCapa; } it.atualizado = today(); const i = C.itens.findIndex(x => x.id === it.id); if (i >= 0) C.itens[i] = it; else C.itens.push(it); save(); closeSheet(); render(); };
+    const d = s.querySelector('#del'); if (d) d.onclick = async () => { if (confirm('Apagar?')) { if (it.capaId) await delFoto(it.capaId); C.itens = C.itens.filter(x => x.id !== it.id); save(); closeSheet(); render(); } };
+    fillImgs(s);
   };
   openSheet('', draw);
 }
@@ -390,7 +462,7 @@ $('#menuBtn').onclick = () => openSheet(`<h2>Backup</h2><p class="muted small">S
   };
   s.querySelector('#imp').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    try { const j = JSON.parse(await f.text()); if (j.app !== 'zozo') throw 0; if (!confirm('Isso substitui todos os dados atuais. Continuar?')) return; D = j.dados; save(); for (const [k, v] of Object.entries(j.fotos || {})) await putFoto(k, v); closeSheet(); render(); alert('Backup restaurado!'); }
+    try { const j = JSON.parse(await f.text()); if (j.app !== 'zozo') throw 0; if (!confirm('Isso substitui todos os dados atuais. Continuar?')) return; D = j.dados; migrar(); for (const [k, v] of Object.entries(j.fotos || {})) await putFoto(k, v); closeSheet(); render(); alert('Backup restaurado!'); }
     catch { alert('Arquivo de backup inválido.'); }
   };
 });

@@ -66,3 +66,30 @@ svg.chart{width:100%;height:170px}
 .pill-input{width:72px;padding:6px 8px;margin:0;text-align:center}
 .small{font-size:13px}
 hr{border:0;border-top:1px solid #2a2d3c;margin:14px 0}
+/* v2 */
+.prog{height:6px;background:#252836;border-radius:99px;overflow:hidden;margin:0 0 10px}
+.prog div{height:100%;background:linear-gradient(90deg,var(--acc),var(--ok));transition:width .3s}
+.tile{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:18px;padding:14px;margin:10px 0;cursor:pointer;border:1px solid transparent}
+.tile.done{border-color:rgba(76,211,138,.5);background:linear-gradient(135deg,rgba(76,211,138,.12),var(--card))}
+.tile-ic{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;font-size:24px;background:var(--card2);flex:none}
+.t-treino .tile-ic{background:rgba(124,140,255,.2)}
+.t-skin .tile-ic{background:rgba(90,184,255,.2)}
+.t-skin{align-items:flex-start}
+.skin-line{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:14px;color:var(--muted)}
+.ckbox{width:34px;height:34px;border-radius:11px;border:2px solid #4a4f66;background:transparent;padding:0;display:grid;place-items:center;font-size:18px;color:#0b2416;flex:none}
+.ckbox.on{background:var(--ok);border-color:var(--ok)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile.mini{flex-direction:column;align-items:flex-start;margin:0;gap:8px}
+.tile.mini .tile-ic{width:38px;height:38px;font-size:20px}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.tile.mini .grow{width:100%}
+.rot-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rot-item{display:flex;align-items:center;gap:8px;background:var(--card2);border-radius:12px;padding:10px;font-size:14px}
+.rot-ic{font-size:20px}
+.agenda{display:grid;grid-template-columns:48px 1fr 1fr;gap:6px;align-items:center;text-align:center;margin:6px 0}
+.agenda span{font-size:14px}
+.agenda button{height:38px;padding:0;border-radius:10px;background:#14151d;border:1px solid #33374a;color:#0b2416;font-weight:700}
+.agenda button.on{background:var(--ok);border-color:var(--ok)}
+.capa{width:46px;height:66px;border-radius:8px;background:#2d3142;display:grid;place-items:center;font-size:22px;overflow:hidden;flex:none}
+.capa img{width:100%;height:100%;object-fit:cover}
+.capa.big{width:96px;height:138px;font-size:26px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);margin:4px 0}
