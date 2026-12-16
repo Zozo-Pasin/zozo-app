@@ -120,7 +120,7 @@ function dicas() {
   }
   const rec = recordesHoje(); if (rec.length) { const nomes = D.treino.dias.flatMap(d => d.exercicios).filter(e => rec.includes(e.id)).map(e => e.nome); t.unshift(['🏆 Recorde', `Novo recorde pessoal hoje em ${nomes.join(', ')}! Mandou bem.`]); }
   // skin
-  for (const p of D.skin.produtos) { const l = dropLevel(p); if (l < REPOR) t.push(['💧 Skin care', `${p.nome} está abaixo de 15% (${Math.round(l * 100)}%). Hora de comprar outro.`]); }
+  for (const p of D.skin.produtos) { const l = dropLevel(p); if (l < REPOR) t.push(['💧 Skin care', `${p.nome} está acabando. Já pode colocar na lista de compras.`]); }
   const sSk = streak('skin'); if (sSk >= 7) t.push(['✨ Skin care', `${sSk} dias seguidos de skin care. Constância é o que mais dá resultado!`]);
   // closet
   const doar = D.closet.roupas.filter(r => motivosDoacao(r).length); if (doar.length) t.push(['👕 Closet', `${doar.length} peça(s) com sugestão de doação. Veja na aba Closet → Doar.`]);
@@ -342,7 +342,7 @@ function dropSVG(level) {
   <rect x="0" y="${38 - 36 * lvl}" width="30" height="38" fill="${col}" clip-path="url(#${id})"/><path d="M15 2 C15 2 3 16 3 24 a12 12 0 0 0 24 0 C27 16 15 2 15 2Z" fill="none" stroke="${col}" stroke-width="2"/></svg>`;
 }
 function nivelTxt(l) { return l <= .05 ? 'Vazio' : l <= .2 ? 'Quase vazio' : l <= .5 ? 'Meio cheio' : l <= .85 ? 'Quase cheio' : 'Cheio'; }
-function prodMini(p) { const l = dropLevel(p); return `<li>${dropSVG(l)}<div class="grow"><b>${esc(p.nome)}</b></div><span class="muted small">${Math.round(l * 100)}%</span></li>`; }
+function prodMini(p) { const l = dropLevel(p); return `<li>${dropSVG(l)}<div class="grow"><b>${esc(p.nome)}</b></div></li>`; }
 function resumoAgenda(p) {
   const a = p.agenda || {}; const am = [], pm = [];
   for (let d = 0; d < 7; d++) { if (a[d]?.am) am.push(d); if (a[d]?.pm) pm.push(d); }
@@ -364,7 +364,7 @@ function rSkin() {
     sv.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => toggleCheck(b.dataset.ck));
   } else {
     sv.innerHTML = `<button class="btn-acc" id="novo" style="width:100%;margin:8px 0">+ Adicionar produto</button>
-    <div class="card"><ul class="list">${D.skin.produtos.map(p => { const l = dropLevel(p); return `<li><span data-p="${p.id}" style="cursor:pointer" class="row grow">${dropSVG(l)}<span class="grow"><b>${esc(p.nome)}</b>${l < REPOR ? ' <span class="chip bad">Repor</span>' : ''}<div class="muted small">${resumoAgenda(p)}</div></span></span><span style="text-align:right"><b>${Math.round(l * 100)}%</b>${p.ml ? `<div class="muted small">~${Math.round(p.ml * l)} ml</div>` : ''}<button class="btn-sm" data-menos="${p.id}" style="margin-top:4px">−5%</button></span></li>`; }).join('') || '<li class="muted">Adicione seus produtos</li>'}</ul></div>
+    <div class="card"><ul class="list">${D.skin.produtos.map(p => { const l = dropLevel(p); return `<li><span data-p="${p.id}" style="cursor:pointer" class="row grow">${dropSVG(l)}<span class="grow"><b>${esc(p.nome)}</b>${l < REPOR ? ' <span class="chip bad">Repor</span>' : ''}<div class="muted small">${resumoAgenda(p)}</div></span></span><button class="btn-sm" data-menos="${p.id}">−5%</button></li>`; }).join('') || '<li class="muted">Adicione seus produtos</li>'}</ul></div>
     <p class="muted small">Toque no produto para escolher os dias, os turnos e quanto ele gasta por uso. A cada check, a gota desce sozinha. O botão −5% serve para ajustes manuais.</p>`;
     sv.querySelector('#novo').onclick = () => editProduto(null);
     sv.querySelectorAll('[data-p]').forEach(li => li.onclick = () => editProduto(D.skin.produtos.find(p => p.id === li.dataset.p)));
@@ -575,7 +575,7 @@ function editRoupa(r) {
 }
 
 /* ===== Menu: backup ===== */
-$('#menuBtn').onclick = () => openSheet(`<h2>Ajustes <span class="chip">versão 8</span></h2><label>Aparência</label><div class="theme-row"><button data-th="dark" class="${tema() === 'dark' ? 'on' : ''}">${ic('moon')} Escuro</button><button data-th="light" class="${tema() === 'light' ? 'on' : ''}">${ic('sun')} Claro</button></div><h2 style="font-size:17px">Backup</h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
+$('#menuBtn').onclick = () => openSheet(`<h2>Ajustes <span class="chip">versão 9</span></h2><label>Aparência</label><div class="theme-row"><button data-th="dark" class="${tema() === 'dark' ? 'on' : ''}">${ic('moon')} Escuro</button><button data-th="light" class="${tema() === 'light' ? 'on' : ''}">${ic('sun')} Claro</button></div><h2 style="font-size:17px">Backup</h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
 <button class="btn-acc" id="exp" style="width:100%;margin-bottom:8px">${ic('download')} Exportar backup</button>
 <label class="btn" style="display:block;text-align:center;color:var(--text);font-size:15px">${ic('upload')} Restaurar backup<input type="file" accept="application/json,.json" id="imp" style="display:none"></label>`, s => {
   s.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { localStorage.setItem('zozo-tema', b.dataset.th); aplicarTema(); s.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b)); render(); });

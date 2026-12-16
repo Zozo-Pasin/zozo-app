@@ -48,7 +48,7 @@ label{font-size:13px;color:var(--muted)}
 .chip.warn{background:rgba(255,181,71,.18);color:var(--warn)}
 .chip.bad{background:rgba(255,107,122,.18);color:var(--bad)}
 .chip.ok{background:rgba(76,211,138,.18);color:var(--ok)}
-.drop{width:30px;height:38px;flex:none}
+.drop{width:34px;height:43px;flex:none}
 .stars{color:var(--warn);letter-spacing:1px}
 .star-pick button{background:none;font-size:28px;padding:2px 4px;color:var(--ckb)}
 .star-pick button.on{color:var(--warn)}
