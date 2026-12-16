@@ -172,7 +172,6 @@ function rRotina() {
   view.innerHTML = `
   <div class="row between"><p class="muted" style="margin:6px 0">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p><span class="chip ${feitos === 3 ? 'ok' : ''}">${feitos}/3 hoje</span></div>
   <div class="prog"><div style="width:${feitos / 3 * 100}%"></div></div>
-  ${fraseH}
 
   <div class="tile t-treino ${c.treino ? 'done' : ''}" data-go="treino">
     <div class="tile-ic">${ic('dumbbell')}</div>
@@ -196,14 +195,11 @@ function rRotina() {
     <div class="tile mini" data-go="closet"><div class="tile-ic">${ic('shirt')}</div><div class="grow"><b>Look do dia</b>${look.length ? look.map(x => `<div class="muted small ell">${esc(x.nome)}</div>`).join('') : '<div class="muted small">Adicione suas roupas</div>'}</div></div>
   </div>
 
-  <div class="card"><h2>Minha rotina <button class="btn-sm" id="editR">Editar</button></h2>
-  <div class="rot-grid">${D.rotina.itens.map(t => { return `<div class="rot-item"><span class="rot-ic">${ic('chevron-right')}</span><span>${esc(t)}</span></div>`; }).join('') || '<p class="muted">Nada ainda</p>'}</div>
-  </div>`;
+  ${fraseH}`;
   view.querySelectorAll('[data-ck]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleCheck(b.dataset.ck); });
   view.querySelectorAll('[data-go]').forEach(t => t.onclick = () => goTo(t.dataset.go));
   const fe = $('#frase'); if (fe) fe.onclick = () => { D.rotina.fraseExtra = (D.rotina.fraseExtra || 0) + 1; save(); rRotina(); };
   $('#nextTip').onclick = () => { D.rotina.dicaIdx = (i + 1); save(); rRotina(); };
-  $('#editR').onclick = () => openSheet(`<h2>Editar rotina</h2><label>Um item por linha</label><textarea id="rt" style="min-height:240px">${esc(D.rotina.itens.join('\n'))}</textarea><button class="btn-acc" id="ok" style="width:100%">Salvar</button>`, s => s.querySelector('#ok').onclick = () => { D.rotina.itens = s.querySelector('#rt').value.split('\n').map(x => x.trim()).filter(Boolean); save(); closeSheet(); render(); });
 }
 function toggleCheck(kind) {
   const k = today(); const c = D.rotina.checks[k] = D.rotina.checks[k] || {};
@@ -371,37 +367,50 @@ const stars = n => n ? `<span class="stars">${'★'.repeat(n)}${'☆'.repeat(5 -
 async function fillImgs(root) { for (const el of root.querySelectorAll('[data-img]')) { const u = await fotoURL(el.dataset.img); if (u) el.innerHTML = `<img src="${u}" alt="">`; } }
 function rConh() {
   const s = sub.conhecimento; const C = D.conhecimento;
-  const filtro = sub.conhTipo || 'todos';
-  let itens = C.itens.filter(i => filtro === 'todos' || i.tipo === filtro);
-  view.innerHTML = seg('conhecimento', [['andamento', 'Andamento'], ['concluido', 'Concluídos'], ['listas', 'Listas'], ['retro', 'Retrospectiva']]) +
-    (s === 'retro' ? '' : `<div class="seg">${[['todos', 'Todos'], ...Object.entries(tipos)].map(([v, l]) => `<button data-tp="${v}" class="${filtro === v ? 'on' : ''}">${l}</button>`).join('')}</div>`) + `<div id="cv"></div>${s === 'retro' ? '' : '<button class="btn-acc" id="novo" style="width:100%;margin-top:6px">+ Adicionar</button>'}`;
-  view.querySelectorAll('[data-tp]').forEach(b => b.onclick = () => { sub.conhTipo = b.dataset.tp; rConh(); });
+  if (!sub.conhTipos) sub.conhTipos = ['livro', 'filme', 'serie'];
+  if (sub.busca == null) sub.busca = '';
+  const filtrado = sub.conhTipos.length < 3;
+  view.innerHTML = seg('conhecimento', [['concluido', 'Concluídos'], ['andamento', 'Andamento'], ['listas', 'Listas'], ['retro', 'Retrospectiva']]) +
+    (s === 'retro' ? '' : `<div class="busca-row"><label class="busca">${ic('search')}<input id="busca" type="search" placeholder="Pesquisar pelo título" value="${esc(sub.busca)}"></label><button id="filtroBtn" class="filtro ${filtrado ? 'on' : ''}" aria-label="Filtros">${ic('filter')}${filtrado ? '<i class="dot"></i>' : ''}</button></div>
+    <div id="filtroBox" class="filtro-box hidden">${Object.entries(TIPOS).map(([k, [i, n]]) => `<label class="row"><input type="checkbox" data-ft="${k}" ${sub.conhTipos.includes(k) ? 'checked' : ''}> ${ic(i)} ${n === 'Série' ? 'Séries' : n + 's'}</label>`).join('')}</div>`) +
+    `<div id="cv"></div>${s === 'retro' ? '' : '<button class="btn-acc" id="novo" style="width:100%;margin-top:6px">+ Adicionar</button>'}`;
   const cv = $('#cv');
-  const card = i => `<li data-i="${i.id}" style="cursor:pointer"><div class="capa" ${i.capaId ? `data-img="${i.capaId}"` : ''}>${ic(TIPOS[i.tipo][0])}</div><div class="grow"><b>${esc(i.titulo)}</b><div class="muted small">${tipos[i.tipo]}${i.autor ? ' · ' + esc(i.autor) : ''}${i.frases?.length ? ' · ' + ic('notebook-pen') + ' ' + i.frases.length : ''}${i.progresso && i.status === 'andamento' ? ' · parei em ' + esc(i.progresso) : ''}</div>${stars(i.nota)}</div></li>`;
-  if (s === 'andamento' || s === 'concluido') { const l = itens.filter(i => i.status === s); cv.innerHTML = `<div class="card"><ul class="list">${l.map(card).join('') || '<li class="muted">Nada aqui ainda</li>'}</ul></div>`; }
-  if (s === 'listas') {
-    cv.innerHTML = C.listas.map(nome => { const l = itens.filter(i => i.status === 'quero' && i.lista === nome); return `<div class="card"><h2>${esc(nome)} <button class="btn-sm btn-del" data-dl="${esc(nome)}">Apagar lista</button></h2><ul class="list">${l.map(card).join('') || '<li class="muted">Vazia</li>'}</ul></div>`; }).join('') +
-      `<div class="row"><input id="nl" placeholder="Nova lista (ex: Férias)" style="margin:0"><button id="addL">Criar</button></div>`;
-    cv.querySelector('#addL').onclick = () => { const v = cv.querySelector('#nl').value.trim(); if (v && !C.listas.includes(v)) { C.listas.push(v); save(); rConh(); } };
-    cv.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { if (confirm('Apagar a lista? Os itens dela voltam para a primeira lista.')) { C.listas = C.listas.filter(x => x !== b.dataset.dl); C.itens.forEach(i => { if (i.lista === b.dataset.dl) i.lista = C.listas[0] || ''; }); save(); rConh(); } });
-  }
-  if (s === 'retro') {
-    const base = new Date(); base.setDate(1); base.setMonth(base.getMonth() + (sub.retroOff || 0));
-    const mes = base.toLocaleDateString('sv-SE').slice(0, 7);
-    const nomeMes = base.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase());
-    const l = C.itens.filter(i => i.status === 'concluido' && (i.concluidoEm || i.atualizado || '').startsWith(mes)).sort((a, b) => (b.nota || 0) - (a.nota || 0));
-    const cont = t => l.filter(i => i.tipo === t).length; const notas = l.filter(i => i.nota).map(i => i.nota);
-    const media = notas.length ? (notas.reduce((a, b) => a + b, 0) / notas.length).toFixed(1) : '-';
-    cv.innerHTML = `<div class="row between" style="margin:8px 0"><button class="btn-sm" id="mPrev">‹</button><b>${nomeMes}</b><button class="btn-sm" id="mNext" ${sub.retroOff >= 0 || !sub.retroOff ? 'disabled style="opacity:.3"' : ''}>›</button></div>
-    <div class="stats"><div><b>${cont('livro')}</b><span>${ic('book-open')} livros</span></div><div><b>${cont('filme')}</b><span>${ic('film')} filmes</span></div><div><b>${cont('serie')}</b><span>${ic('tv')} séries</span></div><div><b>${media}</b><span>★ média</span></div></div>
-    ${l.length ? `<div class="card"><h2>Concluídos no mês</h2><ul class="list">${l.map(card).join('')}</ul></div>` : '<div class="empty">Nada concluído nesse mês ainda.</div>'}
-    ${l[0]?.nota ? `<p class="muted small">Destaque do mês: <b>${esc(l[0].titulo)}</b></p>` : ''}`;
-    cv.querySelector('#mPrev').onclick = () => { sub.retroOff = (sub.retroOff || 0) - 1; rConh(); };
-    cv.querySelector('#mNext').onclick = () => { if ((sub.retroOff || 0) < 0) { sub.retroOff++; rConh(); } };
-  }
-  cv.querySelectorAll('[data-i]').forEach(li => li.onclick = () => editItem(C.itens.find(i => i.id === li.dataset.i)));
+  const card = (i, mostrarStatus) => `<li data-i="${i.id}" style="cursor:pointer"><div class="capa" ${i.capaId ? `data-img="${i.capaId}"` : ''}>${ic(TIPOS[i.tipo][0])}</div><div class="grow"><b>${esc(i.titulo)}</b><div class="muted small">${tipos[i.tipo]}${i.autor ? ' · ' + esc(i.autor) : ''}${i.frases?.length ? ' · ' + ic('notebook-pen') + ' ' + i.frases.length : ''}${i.progresso && i.status === 'andamento' ? ' · parei em ' + esc(i.progresso) : ''}</div>${stars(i.nota)}${mostrarStatus ? `<div><span class="chip">${{ quero: 'Quero', andamento: 'Em andamento', concluido: 'Concluído' }[i.status]}</span></div>` : ''}</div></li>`;
+  const lista = () => {
+    const q = sub.busca.trim().toLowerCase();
+    const itens = C.itens.filter(i => sub.conhTipos.includes(i.tipo));
+    if (q && s !== 'retro') {
+      const l = itens.filter(i => i.titulo.toLowerCase().includes(q) || (i.autor || '').toLowerCase().includes(q));
+      cv.innerHTML = `<div class="card"><h2>Resultados <span class="muted small">${l.length}</span></h2><ul class="list">${l.map(i => card(i, true)).join('') || '<li class="muted">Nada encontrado</li>'}</ul></div>`;
+    } else if (s === 'andamento' || s === 'concluido') {
+      const l = itens.filter(i => i.status === s); cv.innerHTML = `<div class="card"><ul class="list">${l.map(i => card(i)).join('') || '<li class="muted">Nada aqui ainda</li>'}</ul></div>`;
+    } else if (s === 'listas') {
+      cv.innerHTML = C.listas.map(nome => { const l = itens.filter(i => i.status === 'quero' && i.lista === nome); return `<div class="card"><h2>${esc(nome)} <button class="btn-sm btn-del" data-dl="${esc(nome)}">Apagar lista</button></h2><ul class="list">${l.map(i => card(i)).join('') || '<li class="muted">Vazia</li>'}</ul></div>`; }).join('') +
+        `<div class="row"><input id="nl" placeholder="Nova lista (ex: Férias)" style="margin:0"><button id="addL">Criar</button></div>`;
+      cv.querySelector('#addL').onclick = () => { const v = cv.querySelector('#nl').value.trim(); if (v && !C.listas.includes(v)) { C.listas.push(v); save(); rConh(); } };
+      cv.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { if (confirm('Apagar a lista? Os itens dela voltam para a primeira lista.')) { C.listas = C.listas.filter(x => x !== b.dataset.dl); C.itens.forEach(i => { if (i.lista === b.dataset.dl) i.lista = C.listas[0] || ''; }); save(); rConh(); } });
+    } else if (s === 'retro') {
+      const base = new Date(); base.setDate(1); base.setMonth(base.getMonth() + (sub.retroOff || 0));
+      const mes = base.toLocaleDateString('sv-SE').slice(0, 7);
+      const nomeMes = base.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase());
+      const l = C.itens.filter(i => i.status === 'concluido' && (i.concluidoEm || i.atualizado || '').startsWith(mes)).sort((a, b) => (b.nota || 0) - (a.nota || 0));
+      const cont = t => l.filter(i => i.tipo === t).length; const notas = l.filter(i => i.nota).map(i => i.nota);
+      const media = notas.length ? (notas.reduce((a, b) => a + b, 0) / notas.length).toFixed(1) : '-';
+      cv.innerHTML = `<div class="row between" style="margin:8px 0"><button class="btn-sm" id="mPrev">‹</button><b>${nomeMes}</b><button class="btn-sm" id="mNext" ${!sub.retroOff ? 'disabled style="opacity:.3"' : ''}>›</button></div>
+      <div class="stats"><div><b>${cont('livro')}</b><span>${ic('book-open')} livros</span></div><div><b>${cont('filme')}</b><span>${ic('film')} filmes</span></div><div><b>${cont('serie')}</b><span>${ic('tv')} séries</span></div><div><b>${media}</b><span>★ média</span></div></div>
+      ${l.length ? `<div class="card"><h2>Concluídos no mês</h2><ul class="list">${l.map(i => card(i)).join('')}</ul></div>` : '<div class="empty">Nada concluído nesse mês ainda.</div>'}
+      ${l[0]?.nota ? `<p class="muted small">Destaque do mês: <b>${esc(l[0].titulo)}</b></p>` : ''}`;
+      cv.querySelector('#mPrev').onclick = () => { sub.retroOff = (sub.retroOff || 0) - 1; rConh(); };
+      cv.querySelector('#mNext').onclick = () => { if ((sub.retroOff || 0) < 0) { sub.retroOff++; rConh(); } };
+    }
+    cv.querySelectorAll('[data-i]').forEach(li => li.onclick = () => editItem(C.itens.find(i => i.id === li.dataset.i)));
+    fillImgs(cv);
+  };
+  lista();
+  const bi = $('#busca'); if (bi) bi.oninput = () => { sub.busca = bi.value; lista(); };
+  const fb = $('#filtroBtn'); if (fb) fb.onclick = () => $('#filtroBox').classList.toggle('hidden');
+  view.querySelectorAll('[data-ft]').forEach(cb => cb.onchange = () => { const k = cb.dataset.ft; sub.conhTipos = cb.checked ? [...new Set([...sub.conhTipos, k])] : sub.conhTipos.filter(x => x !== k); const on = sub.conhTipos.length < 3; fb.classList.toggle('on', on); fb.innerHTML = ic('filter') + (on ? '<i class="dot"></i>' : ''); lista(); });
   const nv = $('#novo'); if (nv) nv.onclick = () => editItem(null);
-  fillImgs(cv);
 }
 function editItem(it) {
   const C = D.conhecimento; const novo = !it;
@@ -409,9 +418,9 @@ function editItem(it) {
   let novaCapa = null;
   const draw = async s => {
     s.innerHTML = `<h2>${novo ? 'Adicionar' : 'Editar'}</h2>
+    <div class="seg">${Object.entries(tipos).map(([v, l]) => `<button data-t="${v}" class="${it.tipo === v ? 'on' : ''}">${l}</button>`).join('')}</div>
     <div class="row" style="align-items:flex-start;gap:12px"><label class="capa big" id="capaBox" ${it.capaId && !novaCapa ? `data-img="${it.capaId}"` : ''}>${novaCapa ? `<img src="${novaCapa}">` : ic('camera') + '<span class="small">Capa</span>'}<input type="file" accept="image/*" id="cf" style="display:none"></label>
-    <div class="grow"><div class="seg">${Object.entries(tipos).map(([v, l]) => `<button data-t="${v}" class="${it.tipo === v ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <label>Título</label><input id="ti" value="${esc(it.titulo)}">${it.tipo === 'livro' ? `<label>Autor</label><input id="au" value="${esc(it.autor || '')}" placeholder="Ex: Clarice Lispector">` : ''}</div></div>
+    <div class="grow"><label>Título</label><input id="ti" value="${esc(it.titulo)}">${it.tipo === 'livro' ? `<label>Autor</label><input id="au" value="${esc(it.autor || '')}" placeholder="Ex: Clarice Lispector">` : ''}</div></div>
     <label>Status</label><div class="seg">${[['quero', 'Quero'], ['andamento', 'Em andamento'], ['concluido', 'Concluído']].map(([v, l]) => `<button data-s="${v}" class="${it.status === v ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${it.status === 'quero' ? `<label>Lista</label><select id="li">${C.listas.map(l => `<option ${it.lista === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}
     ${it.status === 'andamento' ? `<label>Onde parei</label><input id="pr" value="${esc(it.progresso)}" placeholder="${it.tipo === 'livro' ? 'Pág. 120' : it.tipo === 'serie' ? 'T2 E5' : '1h10min'}">` : ''}
@@ -528,7 +537,7 @@ function editRoupa(r) {
 }
 
 /* ===== Menu: backup ===== */
-$('#menuBtn').onclick = () => openSheet(`<h2>Backup <span class="chip">versão 5</span></h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
+$('#menuBtn').onclick = () => openSheet(`<h2>Backup <span class="chip">versão 6</span></h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
 <button class="btn-acc" id="exp" style="width:100%;margin-bottom:8px">${ic('download')} Exportar backup</button>
 <label class="btn" style="display:block;text-align:center;color:var(--text);font-size:15px">${ic('upload')} Restaurar backup<input type="file" accept="application/json,.json" id="imp" style="display:none"></label>`, s => {
   s.querySelector('#exp').onclick = async () => {
