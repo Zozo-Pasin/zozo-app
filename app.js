@@ -9,7 +9,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 function defaults() {
   return {
-    rotina: { itens: ['💧 Acordar e beber água', '📖 Leitura'], checks: {}, dicaIdx: 0 },
+    rotina: { itens: ['Acordar e beber água', 'Leitura'], checks: {}, dicaIdx: 0 },
     treino: {
       dias: [
         { id: uid(), nome: 'Treino A', exercicios: [{ id: uid(), nome: 'Supino reto', series: '4x10', carga: 40 }, { id: uid(), nome: 'Remada curvada', series: '4x10', carga: 35 }] },
@@ -33,7 +33,8 @@ function migrar() {
   D.skin.produtos.forEach(p => { if (!p.agenda) { const per = p.periodo || ''; p.agenda = {}; for (let d = 0; d < 7; d++) p.agenda[d] = { am: per.startsWith('Manhã'), pm: per === 'Noite' || per === 'Manhã e noite' }; } });
   D.skin.produtos.forEach(p => { if (p.nivel == null) { const l = p.usosTotais ? Math.max(0, 1 - (p.usados || 0) / p.usosTotais) : 1; p.nivel = Math.round(l * 20) * 5; } });
   D.treino.dias.forEach(d => d.exercicios.forEach(e => { e.notas = e.notas || []; }));
-  D.versao = 2; save();
+  D.rotina.itens = D.rotina.itens.map(t => ({ '💧 Acordar e beber água': 'Acordar e beber água', '📖 Leitura': 'Leitura' })[t] || t);
+  D.versao = 4; save();
 }
 migrar();
 
@@ -65,6 +66,8 @@ let tab = 'rotina';
 const sub = { treino: 'hoje', conhecimento: 'andamento', closet: 'pecas' };
 const titles = { rotina: 'Rotina', treino: 'Treino', skin: 'Skin care', conhecimento: 'Conhecimento', closet: 'Closet' };
 
+document.querySelectorAll('[data-ic]').forEach(el => el.innerHTML = ic(el.dataset.ic));
+$('#menuBtn').innerHTML = ic('ellipsis');
 document.querySelectorAll('.tabbar button').forEach(b => b.onclick = () => { tab = b.dataset.tab; document.querySelectorAll('.tabbar button').forEach(x => x.classList.toggle('active', x === b)); render(); window.scrollTo(0, 0); });
 function openSheet(html, onMount) { $('#sheet').innerHTML = html; $('#modal').classList.remove('hidden'); onMount && onMount($('#sheet')); }
 function closeSheet() { $('#modal').classList.add('hidden'); $('#sheet').innerHTML = ''; }
@@ -125,49 +128,50 @@ function goTo(t, subv) { if (subv) Object.assign(sub, subv); document.querySelec
 function produtosDe(dow, per) { return D.skin.produtos.filter(p => p.agenda?.[dow]?.[per]); }
 function rRotina() {
   const c = D.rotina.checks[today()] || {};
-  const ds = dicas(); const i = (D.rotina.dicaIdx || 0) % ds.length; const [dt, dx] = ds[i];
+  const ds = dicas(); const i = (D.rotina.dicaIdx || 0) % ds.length; const [dt, dx] = ds[i]; const EMO = { '🔥': 'flame', '🏋️': 'dumbbell', '📈': 'trending-up', '💧': 'droplet', '✨': 'sparkles', '👕': 'shirt', '📚': 'library', '💡': 'lightbulb' }; const dtH = esc(dt).replace(/^(\S+)\s/u, (m, e) => EMO[e] ? ic(EMO[e]) + ' ' : m);
   const td = treinoDoDia(); const dow = dowHoje();
   const am = produtosDe(dow, 'am'), pm = produtosDe(dow, 'pm');
   const lendo = D.conhecimento.itens.filter(x => x.status === 'andamento').slice(0, 3);
   const sugRoupa = [...D.closet.roupas].sort((a, b) => usoInfo(b).desde - usoInfo(a).desde)[0];
   const feitos = [c.treino, c.skinAM, c.skinPM].filter(Boolean).length;
-  const box = (k, on) => `<button class="ckbox ${on ? 'on' : ''}" data-ck="${k}" aria-label="Marcar">${on ? '✓' : ''}</button>`;
+  const box = (k, on) => `<button class="ckbox ${on ? 'on' : ''}" data-ck="${k}" aria-label="Marcar">${on ? ic('check') : ''}</button>`;
   view.innerHTML = `
   <div class="row between"><p class="muted" style="margin:6px 0">${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}</p><span class="chip ${feitos === 3 ? 'ok' : ''}">${feitos}/3 hoje</span></div>
   <div class="prog"><div style="width:${feitos / 3 * 100}%"></div></div>
 
   <div class="tile t-treino ${c.treino ? 'done' : ''}" data-go="treino">
-    <div class="tile-ic">🏋️</div>
-    <div class="grow"><b>${td ? esc(td.nome) : 'Treino'}</b><div class="muted small">${td ? td.exercicios.length + ' exercícios' : 'Cadastre suas fichas'} · 🔥 ${streak('treino')} dia(s)</div></div>
+    <div class="tile-ic">${ic('dumbbell')}</div>
+    <div class="grow"><b>${td ? esc(td.nome) : 'Treino'}</b><div class="muted small">${td ? td.exercicios.length + ' exercícios' : 'Cadastre suas fichas'} · ${ic('flame')} ${streak('treino')} dia(s)</div></div>
     ${box('treino', c.treino)}
   </div>
 
   <div class="tile t-skin ${c.skinAM && c.skinPM ? 'done' : ''}" data-go="skin">
-    <div class="tile-ic">💧</div>
+    <div class="tile-ic">${ic('droplet')}</div>
     <div class="grow"><b>Skin care</b>
-      <div class="skin-line"><span>☀️ ${am.length ? am.map(p => esc(p.nome)).join(', ') : 'nada hoje'}</span>${box('skinAM', c.skinAM)}</div>
-      <div class="skin-line"><span>🌙 ${pm.length ? pm.map(p => esc(p.nome)).join(', ') : 'nada hoje'}</span>${box('skinPM', c.skinPM)}</div>
+      <div class="skin-line"><span>${ic('sun')} ${am.length ? am.map(p => esc(p.nome)).join(', ') : 'nada hoje'}</span>${box('skinAM', c.skinAM)}</div>
+      <div class="skin-line"><span>${ic('moon')} ${pm.length ? pm.map(p => esc(p.nome)).join(', ') : 'nada hoje'}</span>${box('skinPM', c.skinPM)}</div>
     </div>
   </div>
 
-  <div class="tip"><b>${dt}</b>${esc(dx)}<div class="row between" style="margin-top:8px"><span class="muted small">${i + 1} de ${ds.length}</span><button class="btn-sm" id="nextTip">Próxima dica →</button></div></div>
+  <div class="tip"><b class="row" style="gap:6px">${dtH}</b>${esc(dx)}<div class="row between" style="margin-top:8px"><span class="muted small">${i + 1} de ${ds.length}</span><button class="btn-sm" id="nextTip">Próxima dica →</button></div></div>
 
   <div class="two">
-    <div class="tile mini" data-go="conhecimento"><div class="tile-ic">📚</div><div class="grow"><b>Continuar</b>${lendo.length ? lendo.map(x => `<div class="muted small ell">${esc(x.titulo)}${x.progresso ? ' · ' + esc(x.progresso) : ''}</div>`).join('') : '<div class="muted small">Nada em andamento</div>'}</div></div>
-    <div class="tile mini" data-go="closet"><div class="tile-ic">👕</div><div class="grow"><b>Closet</b><div class="muted small ell">${sugRoupa ? 'Que tal usar: ' + esc(sugRoupa.nome) : 'Adicione suas roupas'}</div></div></div>
+    <div class="tile mini" data-go="conhecimento"><div class="tile-ic">${ic('library')}</div><div class="grow"><b>Continuar</b>${lendo.length ? lendo.map(x => `<div class="muted small ell">${esc(x.titulo)}${x.progresso ? ' · ' + esc(x.progresso) : ''}</div>`).join('') : '<div class="muted small">Nada em andamento</div>'}</div></div>
+    <div class="tile mini" data-go="closet"><div class="tile-ic">${ic('shirt')}</div><div class="grow"><b>Closet</b><div class="muted small ell">${sugRoupa ? 'Que tal usar: ' + esc(sugRoupa.nome) : 'Adicione suas roupas'}</div></div></div>
   </div>
 
   <div class="card"><h2>Minha rotina <button class="btn-sm" id="editR">Editar</button></h2>
-  <div class="rot-grid">${D.rotina.itens.map(t => { const m = t.match(/^(\p{Extended_Pictographic}️?)\s*(.*)$/u); return `<div class="rot-item"><span class="rot-ic">${m ? m[1] : '•'}</span><span>${esc(m ? m[2] : t)}</span></div>`; }).join('') || '<p class="muted">Nada ainda</p>'}</div>
-  <p class="muted small" style="margin:8px 0 0">Dica: comece cada item com um emoji (ex: "📖 Ler 20 páginas").</p></div>`;
+  <div class="rot-grid">${D.rotina.itens.map(t => { return `<div class="rot-item"><span class="rot-ic">${ic('chevron-right')}</span><span>${esc(t)}</span></div>`; }).join('') || '<p class="muted">Nada ainda</p>'}</div>
+  </div>`;
   view.querySelectorAll('[data-ck]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleCheck(b.dataset.ck); });
   view.querySelectorAll('[data-go]').forEach(t => t.onclick = () => goTo(t.dataset.go));
   $('#nextTip').onclick = () => { D.rotina.dicaIdx = (i + 1); save(); rRotina(); };
-  $('#editR').onclick = () => openSheet(`<h2>Editar rotina</h2><label>Um item por linha. Comece com um emoji para ficar visual.</label><textarea id="rt" style="min-height:240px">${esc(D.rotina.itens.join('\n'))}</textarea><button class="btn-acc" id="ok" style="width:100%">Salvar</button>`, s => s.querySelector('#ok').onclick = () => { D.rotina.itens = s.querySelector('#rt').value.split('\n').map(x => x.trim()).filter(Boolean); save(); closeSheet(); render(); });
+  $('#editR').onclick = () => openSheet(`<h2>Editar rotina</h2><label>Um item por linha</label><textarea id="rt" style="min-height:240px">${esc(D.rotina.itens.join('\n'))}</textarea><button class="btn-acc" id="ok" style="width:100%">Salvar</button>`, s => s.querySelector('#ok').onclick = () => { D.rotina.itens = s.querySelector('#rt').value.split('\n').map(x => x.trim()).filter(Boolean); save(); closeSheet(); render(); });
 }
 function toggleCheck(kind) {
   const k = today(); const c = D.rotina.checks[k] = D.rotina.checks[k] || {};
   c[kind] = !c[kind];
+  if (kind === 'skinAM' || kind === 'skinPM') produtosDe(dowHoje(), kind === 'skinAM' ? 'am' : 'pm').forEach(p => { const g = p.gasto ?? 2; p.nivel = Math.max(0, Math.min(100, (p.nivel ?? 100) + (c[kind] ? -g : g))); });
   if (kind === 'treino') {
     if (c.treino) { const td = treinoDoDia(); if (td && !D.treino.historico.some(h => h.data === k)) { const cargas = {}; td.exercicios.forEach(e => cargas[e.id] = +e.carga || 0); D.treino.historico.push({ data: k, diaId: td.id, cargas }); } D.treino.proximo = null; }
     else D.treino.historico = D.treino.historico.filter(h => h.data !== k);
@@ -186,8 +190,8 @@ function rTreino() {
     if (!td) { tv.innerHTML = `<div class="empty">Crie sua primeira ficha em "Fichas".</div>`; return; }
     tv.innerHTML = `<div class="card"><h2>${esc(td.nome)} ${feito ? '<span class="chip ok">Feito hoje</span>' : ''}</h2>
       <p class="muted small">Toque no exercício para ver notas, dicas e evolução. Ajuste a carga aqui se mudou.</p>
-      ${td.exercicios.map(e => `<div class="ex-row" style="padding:8px 0;border-bottom:1px solid #2a2d3c"><div data-exo="${e.id}" style="cursor:pointer"><b>${esc(e.nome)}</b> <span class="muted">›</span><div class="muted small">${esc(e.series)}${e.notas?.length ? ' · 📝 ' + e.notas.length : ''}</div></div><div class="row"><input class="pill-input" type="number" inputmode="decimal" data-ex="${e.id}" value="${e.carga ?? ''}"> kg</div></div>`).join('')}
-      <div class="row" style="margin-top:12px;gap:8px"><button class="${feito ? '' : 'btn-acc'}" id="done" style="flex:1">${feito ? 'Desmarcar' : '✓ Treinei'}</button>
+      ${td.exercicios.map(e => `<div class="ex-row" style="padding:8px 0;border-bottom:1px solid #2a2d3c"><div data-exo="${e.id}" style="cursor:pointer"><b>${esc(e.nome)}</b> <span class="muted">›</span><div class="muted small">${esc(e.series)}${e.notas?.length ? ' · ' + ic('notebook-pen') + ' ' + e.notas.length : ''}</div></div><div class="row"><input class="pill-input" type="number" inputmode="decimal" data-ex="${e.id}" value="${e.carga ?? ''}"> kg</div></div>`).join('')}
+      <div class="row" style="margin-top:12px;gap:8px"><button class="${feito ? '' : 'btn-acc'}" id="done" style="flex:1">${feito ? 'Desmarcar' : ic('check') + ' Treinei'}</button>
       ${D.treino.dias.length > 1 && !feito ? `<select id="trocar" style="flex:1;margin:0"><option value="">Trocar treino…</option>${D.treino.dias.map(d => `<option value="${d.id}">${esc(d.nome)}</option>`).join('')}</select>` : ''}</div></div>`;
     tv.querySelectorAll('[data-ex]').forEach(inp => inp.onchange = () => { const e = td.exercicios.find(x => x.id === inp.dataset.ex); e.carga = +inp.value; const h = D.treino.historico.find(x => x.data === today()); if (h) h.cargas[e.id] = e.carga; save(); });
     tv.querySelectorAll('[data-exo]').forEach(el => el.onclick = () => abrirExercicio(td.exercicios.find(x => x.id === el.dataset.exo)));
@@ -219,7 +223,7 @@ function abrirExercicio(e) {
     s.innerHTML = `<h2>${esc(e.nome)}</h2><p class="muted small" style="margin-top:-6px">${esc(e.series)} · ${e.carga ?? '-'} kg</p>
     ${pts.length >= 2 ? lineChart(pts) : '<p class="muted small">O gráfico aparece depois de 2 treinos com check.</p>'}
     <h3>Notas e dicas</h3>
-    ${e.notas.length ? `<ul class="list">${[...e.notas].reverse().map(n => `<li><div class="grow"><div style="white-space:pre-wrap">${esc(n.texto)}</div><div class="muted small">${fmtDate(n.data)}</div></div><button class="btn-sm btn-del" data-del="${n.id}">✕</button></li>`).join('')}</ul>` : '<p class="muted small">Nenhuma nota ainda. Ex: "pegada mais fechada", "subir para 45 kg semana que vem".</p>'}
+    ${e.notas.length ? `<ul class="list">${[...e.notas].reverse().map(n => `<li><div class="grow"><div style="white-space:pre-wrap">${esc(n.texto)}</div><div class="muted small">${fmtDate(n.data)}</div></div><button class="btn-sm btn-del" data-del="${n.id}">${ic('x')}</button></li>`).join('')}</ul>` : '<p class="muted small">Nenhuma nota ainda. Ex: "pegada mais fechada", "subir para 45 kg semana que vem".</p>'}
     <textarea id="nt" placeholder="Nova nota ou dica…" style="min-height:70px"></textarea>
     <button class="btn-acc" id="add" style="width:100%">Salvar nota</button>`;
     s.querySelector('#add').onclick = () => { const v = s.querySelector('#nt').value.trim(); if (v) { e.notas.push({ id: uid(), texto: v, data: today() }); save(); draw(s); } };
@@ -231,7 +235,7 @@ function editFicha(d) {
   const novo = !d; d = d ? JSON.parse(JSON.stringify(d)) : { id: uid(), nome: '', exercicios: [] };
   const draw = s => {
     s.innerHTML = `<h2>${novo ? 'Nova ficha' : 'Editar ficha'}</h2><label>Nome</label><input id="fn" value="${esc(d.nome)}" placeholder="Ex: Treino A - Peito">
-    <label>Exercícios</label>${d.exercicios.map((e, i) => `<div class="card" style="margin:6px 0;padding:10px"><input data-f="nome" data-i="${i}" value="${esc(e.nome)}" placeholder="Exercício"><div class="row"><input data-f="series" data-i="${i}" value="${esc(e.series)}" placeholder="4x10" style="margin:0"><input data-f="carga" data-i="${i}" type="number" inputmode="decimal" value="${e.carga ?? ''}" placeholder="kg" style="margin:0"><button class="btn-sm btn-del" data-rm="${i}">✕</button></div></div>`).join('')}
+    <label>Exercícios</label>${d.exercicios.map((e, i) => `<div class="card" style="margin:6px 0;padding:10px"><input data-f="nome" data-i="${i}" value="${esc(e.nome)}" placeholder="Exercício"><div class="row"><input data-f="series" data-i="${i}" value="${esc(e.series)}" placeholder="4x10" style="margin:0"><input data-f="carga" data-i="${i}" type="number" inputmode="decimal" value="${e.carga ?? ''}" placeholder="kg" style="margin:0"><button class="btn-sm btn-del" data-rm="${i}">${ic('x')}</button></div></div>`).join('')}
     <button id="addEx" style="width:100%;margin-bottom:10px">+ Exercício</button>
     <button class="btn-acc" id="ok" style="width:100%">Salvar</button>${novo ? '' : '<button class="btn-del" id="del" style="width:100%;margin-top:8px">Apagar ficha</button>'}`;
     s.querySelector('#fn').oninput = e => d.nome = e.target.value;
@@ -272,44 +276,46 @@ function resumoAgenda(p) {
   const a = p.agenda || {}; const am = [], pm = [];
   for (let d = 0; d < 7; d++) { if (a[d]?.am) am.push(d); if (a[d]?.pm) pm.push(d); }
   const f = l => l.length === 7 ? 'todo dia' : l.length ? l.map(d => DIAS[d]).join(', ') : '';
-  if (am.length && am.join() === pm.join()) return '☀️🌙 ' + f(am);
-  return [am.length ? '☀️ ' + f(am) : '', pm.length ? '🌙 ' + f(pm) : ''].filter(Boolean).join(' · ') || 'Sem dias marcados';
+  if (am.length && am.join() === pm.join()) return ic('sun-moon') + ' ' + f(am);
+  return [am.length ? ic('sun') + ' ' + f(am) : '', pm.length ? ic('moon') + ' ' + f(pm) : ''].filter(Boolean).join(' · ') || 'Sem dias marcados';
 }
 function rSkin() {
-  if (sub.skin !== 'produtos') sub.skin = 'semana';
-  view.innerHTML = seg('skin', [['semana', '📅 Semana'], ['produtos', '🧴 Meus produtos']]) + '<div id="sv"></div>';
+  if (sub.skinDia == null) sub.skinDia = dowHoje();
+  const d = sub.skinDia;
+  view.innerHTML = `<div class="seg seg-dias">${DIAS.map((n, i) => `<button data-dia="${i}" class="${i === d ? 'on' : ''}">${n}${i === dowHoje() ? '<i class="dot"></i>' : ''}</button>`).join('')}<button data-dia="p" class="prod ${d === 'p' ? 'on' : ''}">${ic('flask-conical')}<small>Produtos</small></button></div><div id="sv"></div>`;
+  view.querySelectorAll('[data-dia]').forEach(b => b.onclick = () => { sub.skinDia = b.dataset.dia === 'p' ? 'p' : +b.dataset.dia; rSkin(); });
   const sv = $('#sv');
-  if (sub.skin === 'semana') {
-    if (sub.skinDia == null) sub.skinDia = dowHoje();
-    const d = sub.skinDia, ehHoje = d === dowHoje(); const c = D.rotina.checks[today()] || {};
-    const per = (k, nome) => { const l = produtosDe(d, k); const ck = k === 'am' ? 'skinAM' : 'skinPM';
-      return `<div class="card"><h2>${nome} ${ehHoje ? `<button class="ckbox ${c[ck] ? 'on' : ''}" data-ck="${ck}">${c[ck] ? '✓' : ''}</button>` : ''}</h2><ul class="list">${l.map(prodMini).join('') || '<li class="muted small">Nenhum produto nesse turno</li>'}</ul></div>`; };
-    sv.innerHTML = `<div class="seg">${DIAS.map((n, i) => `<button data-dia="${i}" class="${i === d ? 'on' : ''}">${n}${i === dowHoje() ? ' •' : ''}</button>`).join('')}</div>
-    ${per('am', '☀️ Manhã')}${per('pm', '🌙 Noite')}`;
-    sv.querySelectorAll('[data-dia]').forEach(b => b.onclick = () => { sub.skinDia = +b.dataset.dia; rSkin(); });
+  if (d !== 'p') {
+    const ehHoje = d === dowHoje(); const c = D.rotina.checks[today()] || {};
+    const per = (k, icone, nome) => { const l = produtosDe(d, k); const ck = k === 'am' ? 'skinAM' : 'skinPM';
+      return `<div class="card"><h2><span class="row">${ic(icone)} ${nome}</span> ${ehHoje ? `<button class="ckbox ${c[ck] ? 'on' : ''}" data-ck="${ck}">${c[ck] ? ic('check') : ''}</button>` : ''}</h2><ul class="list">${l.map(prodMini).join('') || '<li class="muted small">Nenhum produto nesse turno</li>'}</ul></div>`; };
+    sv.innerHTML = per('am', 'sun', 'Manhã') + per('pm', 'moon', 'Noite');
     sv.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => toggleCheck(b.dataset.ck));
   } else {
     sv.innerHTML = `<button class="btn-acc" id="novo" style="width:100%;margin:8px 0">+ Adicionar produto</button>
     <div class="card"><ul class="list">${D.skin.produtos.map(p => { const l = dropLevel(p); return `<li><span data-p="${p.id}" style="cursor:pointer" class="row grow">${dropSVG(l)}<span class="grow"><b>${esc(p.nome)}</b><div class="muted small">${resumoAgenda(p)}</div></span></span><span style="text-align:right"><b>${Math.round(l * 100)}%</b>${p.ml ? `<div class="muted small">~${Math.round(p.ml * l)} ml</div>` : ''}<button class="btn-sm" data-menos="${p.id}" style="margin-top:4px">−5%</button></span></li>`; }).join('') || '<li class="muted">Adicione seus produtos</li>'}</ul></div>
-    <p class="muted small">Toque no produto para editar os dias, o turno e o nível. O botão −5% serve para ir descontando aos poucos.</p>`;
+    <p class="muted small">Toque no produto para escolher os dias, os turnos e quanto ele gasta por uso. A cada check, a gota desce sozinha. O botão −5% serve para ajustes manuais.</p>`;
     sv.querySelector('#novo').onclick = () => editProduto(null);
     sv.querySelectorAll('[data-p]').forEach(li => li.onclick = () => editProduto(D.skin.produtos.find(p => p.id === li.dataset.p)));
     sv.querySelectorAll('[data-menos]').forEach(b => b.onclick = () => { const p = D.skin.produtos.find(x => x.id === b.dataset.menos); p.nivel = Math.max(0, (p.nivel ?? 100) - 5); save(); rSkin(); });
   }
 }
 function editProduto(p) {
-  const novo = !p; p = p ? { ...p, agenda: JSON.parse(JSON.stringify(p.agenda || {})) } : { id: uid(), nome: '', ml: '', nivel: 100, agenda: {} };
+  const novo = !p; p = p ? { ...p, agenda: JSON.parse(JSON.stringify(p.agenda || {})) } : { id: uid(), nome: '', ml: '', nivel: 100, gasto: 2, agenda: {} };
   const draw = s => {
     s.innerHTML = `<h2>${novo ? 'Novo produto' : esc(p.nome)}</h2>
     <div class="row">${dropSVG((p.nivel ?? 100) / 100)}<div class="grow"><label>Quanto ainda tem: <b id="lv">${p.nivel}%</b><span id="mlr" class="muted"></span></label><input id="nv" type="range" min="0" max="100" step="5" value="${p.nivel}"></div></div>
     <div class="row"><div class="grow"><label>Nome</label><input id="n" value="${esc(p.nome)}" placeholder="Ex: Sérum vitamina C"></div><div style="width:110px"><label>Tamanho (ml)</label><input id="ml" type="number" inputmode="decimal" value="${p.ml ?? ''}" placeholder="30"></div></div>
+    <label>Quanto gasta por uso: <b id="gv">${p.gasto ?? 2}%</b> <span class="muted small" id="gu"></span></label><input id="gs" type="range" min="0.5" max="10" step="0.5" value="${p.gasto ?? 2}">
     <label>Dias e turnos em que usa</label>
-    <div class="agenda"><span></span><span class="muted small">☀️ Manhã</span><span class="muted small">🌙 Noite</span>
-    ${DIAS.map((n, i) => `<span>${n}</span><button data-ag="${i}-am" class="${p.agenda[i]?.am ? 'on' : ''}">${p.agenda[i]?.am ? '✓' : ''}</button><button data-ag="${i}-pm" class="${p.agenda[i]?.pm ? 'on' : ''}">${p.agenda[i]?.pm ? '✓' : ''}</button>`).join('')}</div>
+    <div class="agenda"><span></span><span class="muted small">${ic('sun')} Manhã</span><span class="muted small">${ic('moon')} Noite</span>
+    ${DIAS.map((n, i) => `<span>${n}</span><button data-ag="${i}-am" class="${p.agenda[i]?.am ? 'on' : ''}">${p.agenda[i]?.am ? ic('check') : ''}</button><button data-ag="${i}-pm" class="${p.agenda[i]?.pm ? 'on' : ''}">${p.agenda[i]?.pm ? ic('check') : ''}</button>`).join('')}</div>
     <div class="row" style="gap:6px;margin:8px 0 12px"><button class="btn-sm" data-all="am">Toda manhã</button><button class="btn-sm" data-all="pm">Toda noite</button><button class="btn-sm" data-all="x">Limpar</button></div>
-    <button class="btn-acc" id="ok" style="width:100%">Salvar</button>${novo ? '' : `<button id="refil" style="width:100%;margin-top:8px">🔄 Comprei um novo (100%)</button><button class="btn-del" id="del" style="width:100%;margin-top:8px">Apagar produto</button>`}`;
+    <button class="btn-acc" id="ok" style="width:100%">Salvar</button>${novo ? '' : `<button id="refil" style="width:100%;margin-top:8px">${ic('refresh-cw')} Comprei um novo (100%)</button><button class="btn-del" id="del" style="width:100%;margin-top:8px">Apagar produto</button>`}`;
     const mlTxt = () => { const ml = +s.querySelector('#ml').value; s.querySelector('#mlr').textContent = ml ? ` · ~${Math.round(ml * p.nivel / 100)} ml` : ''; };
-    const grab = () => { p.nome = s.querySelector('#n').value; p.ml = +s.querySelector('#ml').value || ''; p.nivel = +s.querySelector('#nv').value; };
+    const grab = () => { p.nome = s.querySelector('#n').value; p.ml = +s.querySelector('#ml').value || ''; p.nivel = +s.querySelector('#nv').value; p.gasto = +s.querySelector('#gs').value; };
+    const gTxt = () => { const g = +s.querySelector('#gs').value; s.querySelector('#gv').textContent = g + '%'; s.querySelector('#gu').textContent = `(dura ~${Math.round(100 / g)} usos)`; };
+    gTxt(); s.querySelector('#gs').oninput = gTxt;
     mlTxt(); s.querySelector('#ml').oninput = mlTxt;
     s.querySelector('#nv').oninput = e => { p.nivel = +e.target.value; s.querySelector('#lv').textContent = p.nivel + '%'; s.querySelector('.drop').outerHTML = dropSVG(p.nivel / 100); mlTxt(); };
     s.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => { grab(); const [d, k] = b.dataset.ag.split('-'); p.agenda[d] = p.agenda[d] || {}; p.agenda[d][k] = !p.agenda[d][k]; draw(s); });
@@ -322,7 +328,8 @@ function editProduto(p) {
 }
 
 /* ===== CONHECIMENTO ===== */
-const tipos = { livro: '📖 Livro', filme: '🎬 Filme', serie: '📺 Série' };
+const TIPOS = { livro: ['book-open', 'Livro'], filme: ['film', 'Filme'], serie: ['tv', 'Série'] };
+const tipos = Object.fromEntries(Object.entries(TIPOS).map(([k, [i, n]]) => [k, ic(i) + ' ' + n]));
 const stars = n => n ? `<span class="stars">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>` : '';
 async function fillImgs(root) { for (const el of root.querySelectorAll('[data-img]')) { const u = await fotoURL(el.dataset.img); if (u) el.innerHTML = `<img src="${u}" alt="">`; } }
 function rConh() {
@@ -333,7 +340,7 @@ function rConh() {
     `<div class="seg">${[['todos', 'Todos'], ...Object.entries(tipos)].map(([v, l]) => `<button data-tp="${v}" class="${filtro === v ? 'on' : ''}">${l}</button>`).join('')}</div><div id="cv"></div><button class="btn-acc" id="novo" style="width:100%;margin-top:6px">+ Adicionar</button>`;
   view.querySelectorAll('[data-tp]').forEach(b => b.onclick = () => { sub.conhTipo = b.dataset.tp; rConh(); });
   const cv = $('#cv');
-  const card = i => `<li data-i="${i.id}" style="cursor:pointer"><div class="capa" ${i.capaId ? `data-img="${i.capaId}"` : ''}>${tipos[i.tipo].split(' ')[0]}</div><div class="grow"><b>${esc(i.titulo)}</b><div class="muted small">${tipos[i.tipo]}${i.progresso && i.status === 'andamento' ? ' · parei em ' + esc(i.progresso) : ''}</div>${stars(i.nota)}</div></li>`;
+  const card = i => `<li data-i="${i.id}" style="cursor:pointer"><div class="capa" ${i.capaId ? `data-img="${i.capaId}"` : ''}>${ic(TIPOS[i.tipo][0])}</div><div class="grow"><b>${esc(i.titulo)}</b><div class="muted small">${tipos[i.tipo]}${i.progresso && i.status === 'andamento' ? ' · parei em ' + esc(i.progresso) : ''}</div>${stars(i.nota)}</div></li>`;
   if (s === 'andamento' || s === 'concluido') { const l = itens.filter(i => i.status === s); cv.innerHTML = `<div class="card"><ul class="list">${l.map(card).join('') || '<li class="muted">Nada aqui ainda</li>'}</ul></div>`; }
   if (s === 'listas') {
     cv.innerHTML = C.listas.map(nome => { const l = itens.filter(i => i.status === 'quero' && i.lista === nome); return `<div class="card"><h2>${esc(nome)} <button class="btn-sm btn-del" data-dl="${esc(nome)}">Apagar lista</button></h2><ul class="list">${l.map(card).join('') || '<li class="muted">Vazia</li>'}</ul></div>`; }).join('') +
@@ -351,7 +358,7 @@ function editItem(it) {
   let novaCapa = null;
   const draw = async s => {
     s.innerHTML = `<h2>${novo ? 'Adicionar' : 'Editar'}</h2>
-    <div class="row" style="align-items:flex-start;gap:12px"><label class="capa big" id="capaBox" ${it.capaId && !novaCapa ? `data-img="${it.capaId}"` : ''}>${novaCapa ? `<img src="${novaCapa}">` : '📷<span class="small">Capa</span>'}<input type="file" accept="image/*" id="cf" style="display:none"></label>
+    <div class="row" style="align-items:flex-start;gap:12px"><label class="capa big" id="capaBox" ${it.capaId && !novaCapa ? `data-img="${it.capaId}"` : ''}>${novaCapa ? `<img src="${novaCapa}">` : ic('camera') + '<span class="small">Capa</span>'}<input type="file" accept="image/*" id="cf" style="display:none"></label>
     <div class="grow"><div class="seg">${Object.entries(tipos).map(([v, l]) => `<button data-t="${v}" class="${it.tipo === v ? 'on' : ''}">${l}</button>`).join('')}</div>
     <label>Título</label><input id="ti" value="${esc(it.titulo)}"></div></div>
     <label>Status</label><div class="seg">${[['quero', 'Quero consumir'], ['andamento', 'Em andamento'], ['concluido', 'Concluído']].map(([v, l]) => `<button data-s="${v}" class="${it.status === v ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -377,7 +384,7 @@ const cats = ['Camiseta', 'Camisa', 'Blusa/Moletom', 'Jaqueta', 'Calça', 'Bermu
 let lookSel = [];
 async function clothCard(r, extra = '') {
   const u = await fotoURL(r.fotoId);
-  return `<div class="cloth ${lookSel.includes(r.id) && sub.closet === 'looks' ? 'sel' : ''}" data-r="${r.id}">${u ? `<img src="${u}" alt="">` : '<div class="ph">👕</div>'}<div class="nm">${esc(r.nome)}</div>${extra}</div>`;
+  return `<div class="cloth ${lookSel.includes(r.id) && sub.closet === 'looks' ? 'sel' : ''}" data-r="${r.id}">${u ? `<img src="${u}" alt="">` : `<div class="ph">${ic('shirt')}</div>`}<div class="nm">${esc(r.nome)}</div>${extra}</div>`;
 }
 async function rCloset() {
   const s = sub.closet; const R = D.closet.roupas;
@@ -402,11 +409,11 @@ async function rCloset() {
   if (s === 'looks') {
     const sel = lookSel.map(id => R.find(r => r.id === id)).filter(Boolean);
     let html = `<div class="card"><h2>Montando look <span class="muted small">${sel.length} peça(s)</span></h2>`;
-    html += sel.length ? `<div class="look">${(await Promise.all(sel.map(async r => { const u = await fotoURL(r.fotoId); return u ? `<img src="${u}">` : '<div class="ph">👕</div>'; }))).join('')}</div>${lookCheck(sel)}<div class="row" style="margin-top:10px"><button class="btn-acc" id="salvarLook" style="flex:1">Salvar look</button><button id="usarLook" style="flex:1">Usei hoje</button><button id="limpar">Limpar</button></div>` : '<p class="muted small">Toque nas peças abaixo para combinar.</p>';
+    html += sel.length ? `<div class="look">${(await Promise.all(sel.map(async r => { const u = await fotoURL(r.fotoId); return u ? `<img src="${u}">` : `<div class="ph">${ic('shirt')}</div>`; }))).join('')}</div>${lookCheck(sel)}<div class="row" style="margin-top:10px"><button class="btn-acc" id="salvarLook" style="flex:1">Salvar look</button><button id="usarLook" style="flex:1">Usei hoje</button><button id="limpar">Limpar</button></div>` : '<p class="muted small">Toque nas peças abaixo para combinar.</p>';
     html += `</div><div class="grid">${(await Promise.all(R.map(r => clothCard(r)))).join('')}</div>`;
     if (D.closet.looks.length) {
       html += '<h3>Looks salvos</h3>';
-      for (const l of [...D.closet.looks].reverse()) { const ps = l.roupas.map(id => R.find(r => r.id === id)).filter(Boolean); html += `<div class="card"><div class="row between"><b>${esc(l.nome)}</b><span class="row"><button class="btn-sm" data-ul="${l.id}">Usei hoje</button><button class="btn-sm btn-del" data-dl="${l.id}">✕</button></span></div><div class="look">${(await Promise.all(ps.map(async r => { const u = await fotoURL(r.fotoId); return u ? `<img src="${u}">` : `<div class="ph">👕</div>`; }))).join('')}</div></div>`; }
+      for (const l of [...D.closet.looks].reverse()) { const ps = l.roupas.map(id => R.find(r => r.id === id)).filter(Boolean); html += `<div class="card"><div class="row between"><b>${esc(l.nome)}</b><span class="row"><button class="btn-sm" data-ul="${l.id}">Usei hoje</button><button class="btn-sm btn-del" data-dl="${l.id}">${ic('x')}</button></span></div><div class="look">${(await Promise.all(ps.map(async r => { const u = await fotoURL(r.fotoId); return u ? `<img src="${u}">` : `<div class="ph">${ic('shirt')}</div>`; }))).join('')}</div></div>`; }
     }
     cv.innerHTML = html;
     cv.querySelectorAll('[data-r]').forEach(el => el.onclick = () => { const id = el.dataset.r; lookSel = lookSel.includes(id) ? lookSel.filter(x => x !== id) : [...lookSel, id]; rCloset(); });
@@ -419,7 +426,7 @@ async function rCloset() {
   if (s === 'doar') {
     const l = R.map(r => [r, motivosDoacao(r)]).filter(x => x[1].length);
     cv.innerHTML = `<p class="muted small">Sugestões por desuso (60+ dias), qualidade baixa (nota 1 ou 2) ou por você ter marcado que não combina com o resto.</p>` +
-      (l.length ? `<div class="grid">${(await Promise.all(l.map(([r, m]) => clothCard(r, `<div class="chips" style="padding:0 6px 8px">${m.map(x => `<span class="chip bad">${x}</span>`).join('')}</div>`)))).join('')}</div>` : '<div class="empty">Nenhuma sugestão de doação agora 👌</div>');
+      (l.length ? `<div class="grid">${(await Promise.all(l.map(([r, m]) => clothCard(r, `<div class="chips" style="padding:0 6px 8px">${m.map(x => `<span class="chip bad">${x}</span>`).join('')}</div>`)))).join('')}</div>` : '<div class="empty">Nenhuma sugestão de doação agora</div>');
     cv.querySelectorAll('[data-r]').forEach(el => el.onclick = () => editRoupa(R.find(r => r.id === el.dataset.r)));
   }
 }
@@ -432,7 +439,7 @@ function lookCheck(sel) {
   const cores = sel.map(r => (r.cor || '').toLowerCase()).filter(Boolean); const neutras = ['preto', 'branco', 'cinza', 'bege', 'marinho', 'azul marinho', 'jeans', 'off white', 'marrom'];
   const fortes = [...new Set(cores.filter(c => !neutras.includes(c)))];
   if (fortes.length > 2) avisos.push(`muitas cores fortes juntas (${fortes.join(', ')}). Tente equilibrar com peças neutras`);
-  return `<p class="small" style="margin:8px 0 0">${avisos.length ? '💡 ' + avisos.join(' · ') : '✅ Look completo e equilibrado'}</p>`;
+  return `<p class="small" style="margin:8px 0 0">${avisos.length ? ic('lightbulb') + ' ' + avisos.join(' · ') : ic('check') + ' Look completo e equilibrado'}</p>`;
 }
 function marcarUso(ids) { ids.forEach(id => { const r = D.closet.roupas.find(x => x.id === id); if (r && !r.usos.includes(today())) r.usos.push(today()); }); save(); }
 function editRoupa(r) {
@@ -440,12 +447,12 @@ function editRoupa(r) {
   let novaFoto = null;
   openSheet(`<h2>${novo ? 'Nova peça' : esc(r.nome)}</h2>
   <div id="fp" style="margin-bottom:10px"></div>
-  <label class="btn" style="display:block;text-align:center;margin-bottom:12px;color:var(--text);font-size:15px">📷 ${r.fotoId ? 'Trocar foto' : 'Adicionar foto'}<input type="file" accept="image/*" id="ft" style="display:none"></label>
+  <label class="btn" style="display:block;text-align:center;margin-bottom:12px;color:var(--text);font-size:15px">${ic('camera')} ${r.fotoId ? 'Trocar foto' : 'Adicionar foto'}<input type="file" accept="image/*" id="ft" style="display:none"></label>
   <label>Nome</label><input id="n" value="${esc(r.nome)}" placeholder="Ex: Camiseta preta básica">
   <div class="row"><div class="grow"><label>Categoria</label><select id="c">${cats.map(c => `<option ${r.categoria === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div><div class="grow"><label>Cor</label><input id="cor" value="${esc(r.cor)}" placeholder="preto"></div></div>
   <label>Qualidade / estado</label><div class="star-pick" id="q">${[1, 2, 3, 4, 5].map(n => `<button data-n="${n}" class="${r.qualidade >= n ? 'on' : ''}">★</button>`).join('')}</div>
   <label class="row" style="margin:8px 0 14px"><input type="checkbox" id="nc" style="width:auto;margin:0" ${r.naoCombina ? 'checked' : ''}> Não combina mais com o resto / não faz mais sentido</label>
-  ${novo ? '' : `<p class="muted small">Usada ${r.usos.length}x · ${usoInfo(r).ult ? 'último uso ' + fmtDate(usoInfo(r).ult) : 'nunca marcada'}</p><button id="usei" style="width:100%;margin-bottom:8px">${r.usos.includes(today()) ? '✓ Usada hoje (desmarcar)' : '👕 Usei hoje'}</button>`}
+  ${novo ? '' : `<p class="muted small">Usada ${r.usos.length}x · ${usoInfo(r).ult ? 'último uso ' + fmtDate(usoInfo(r).ult) : 'nunca marcada'}</p><button id="usei" style="width:100%;margin-bottom:8px">${r.usos.includes(today()) ? ic('check') + ' Usada hoje (desmarcar)' : ic('shirt') + ' Usei hoje'}</button>`}
   <button class="btn-acc" id="ok" style="width:100%">Salvar</button>${novo ? '' : '<button class="btn-del" id="del" style="width:100%;margin-top:8px">Apagar / doei</button>'}`, async s => {
     const showFoto = u => s.querySelector('#fp').innerHTML = u ? `<img src="${u}" style="width:100%;max-height:300px;object-fit:contain;border-radius:14px;background:#14151d">` : '';
     showFoto(await fotoURL(r.fotoId));
@@ -460,9 +467,9 @@ function editRoupa(r) {
 }
 
 /* ===== Menu: backup ===== */
-$('#menuBtn').onclick = () => openSheet(`<h2>Backup</h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
-<button class="btn-acc" id="exp" style="width:100%;margin-bottom:8px">⬇️ Exportar backup</button>
-<label class="btn" style="display:block;text-align:center;color:var(--text);font-size:15px">⬆️ Restaurar backup<input type="file" accept="application/json,.json" id="imp" style="display:none"></label>`, s => {
+$('#menuBtn').onclick = () => openSheet(`<h2>Backup <span class="chip">versão 4</span></h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
+<button class="btn-acc" id="exp" style="width:100%;margin-bottom:8px">${ic('download')} Exportar backup</button>
+<label class="btn" style="display:block;text-align:center;color:var(--text);font-size:15px">${ic('upload')} Restaurar backup<input type="file" accept="application/json,.json" id="imp" style="display:none"></label>`, s => {
   s.querySelector('#exp').onclick = async () => {
     D.ultimoBackup = today(); save();
     const blob = new Blob([JSON.stringify({ app: 'zozo', versao: 1, dados: D, fotos: await allFotos() })], { type: 'application/json' });
