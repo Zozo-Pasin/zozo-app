@@ -119,7 +119,27 @@ function dicas() {
   const esquecido = and.find(i => i.atualizado && daysBetween(i.atualizado, today()) >= 14);
   if (esquecido) t.push(['📚 Conhecimento', `Você parou "${esquecido.titulo}" em ${esquecido.progresso || 'algum ponto'} há ${daysBetween(esquecido.atualizado, today())} dias. Continuar ou abandonar?`]);
   if (!and.length && D.conhecimento.itens.some(i => i.status === 'quero')) { const q = D.conhecimento.itens.find(i => i.status === 'quero'); t.push(['📚 Conhecimento', `Nada em andamento agora. Que tal começar "${q.titulo}" da sua lista?`]); }
-  if (!t.length) t.push(['💡 Dica', 'Tudo em dia! Adicione seus treinos, produtos e roupas para eu conseguir te dar dicas mais certeiras.']);
+  // dicas gerais: 2 por dia, sorteadas, para sempre ter algo novo
+  const GERAIS = [
+    ['💧 Skin care', 'Protetor solar todo dia, mesmo nublado ou em casa perto da janela. Reaplique a cada 2 a 3 horas se ficar no sol.'],
+    ['💧 Skin care', 'Aplique os produtos do mais leve para o mais denso: sérum antes do hidratante, e protetor solar por último de manhã.'],
+    ['💧 Skin care', 'Ácidos e retinol costumam ir à noite, porque deixam a pele mais sensível ao sol.'],
+    ['💧 Skin care', 'Produto novo? Teste antes numa área pequena, como atrás da orelha, por 1 ou 2 dias.'],
+    ['🏋️ Treino', 'Sono é parte do treino: é dormindo que o músculo se recupera. Tente manter de 7 a 9 horas.'],
+    ['🏋️ Treino', 'Progressão aos poucos: quando completar todas as séries com folga, suba um pouco a carga.'],
+    ['🏋️ Treino', 'Beba água antes, durante e depois do treino, principalmente no calor.'],
+    ['🏋️ Treino', 'Execução vale mais que carga. Se a forma piorar no fim da série, diminua o peso.'],
+    ['🏋️ Treino', 'Um aquecimento de 5 a 10 minutos reduz o risco de lesão e melhora o rendimento.'],
+    ['📚 Conhecimento', 'Leu ou assistiu algo marcante? Salve a frase favorita, que ela pode aparecer aqui na tela inicial.'],
+    ['📚 Conhecimento', 'Dez páginas por dia dão mais de 12 livros por ano.'],
+    ['📚 Conhecimento', 'Dê nota logo depois de terminar, enquanto a impressão ainda está fresca.'],
+    ['👕 Closet', 'Regra dos 30 usos: antes de comprar uma peça, pense se vai usar ela pelo menos 30 vezes.'],
+    ['👕 Closet', 'Peças neutras (preto, branco, cinza, bege, jeans) combinam entre si e multiplicam seus looks.'],
+    ['👕 Closet', 'Marque "usei hoje" nas roupas para o app saber o que você realmente usa e sugerir melhor.'],
+    ['✨ Bem-estar', 'Pequenas vitórias contam: cada check de hoje é um passo a mais.'],
+  ];
+  const rnd = seedRand('dica:' + today()); const g1 = Math.floor(rnd() * GERAIS.length); let g2 = Math.floor(rnd() * GERAIS.length); if (g2 === g1) g2 = (g2 + 1) % GERAIS.length;
+  t.push(GERAIS[g1], GERAIS[g2]);
   return t;
 }
 
@@ -159,7 +179,7 @@ function goTo(t, subv) { if (subv) Object.assign(sub, subv); document.querySelec
 function produtosDe(dow, per) { return D.skin.produtos.filter(p => p.agenda?.[dow]?.[per]); }
 function rRotina() {
   const c = D.rotina.checks[today()] || {};
-  const ds = dicas(); const i = (D.rotina.dicaIdx || 0) % ds.length; const [dt, dx] = ds[i]; const EMO = { '🏆': 'trophy', '🔥': 'flame', '🏋️': 'dumbbell', '📈': 'trending-up', '💧': 'droplet', '✨': 'sparkles', '👕': 'shirt', '📚': 'library', '💡': 'lightbulb' }; const dtH = esc(dt).replace(/^(\S+)\s/u, (m, e) => EMO[e] ? ic(EMO[e]) + ' ' : m);
+  const ds = dicas(); const i = (D.rotina.dicaIdx || 0) % ds.length; const [dt, dx] = ds[i]; const EMO = { '🏆': 'trophy', '✨': 'sparkles', '🔥': 'flame', '🏋️': 'dumbbell', '📈': 'trending-up', '💧': 'droplet', '✨': 'sparkles', '👕': 'shirt', '📚': 'library', '💡': 'lightbulb' }; const dtH = esc(dt).replace(/^(\S+)\s/u, (m, e) => EMO[e] ? ic(EMO[e]) + ' ' : m);
   const td = treinoDoDia(); const dow = dowHoje();
   const am = produtosDe(dow, 'am'), pm = produtosDe(dow, 'pm');
   const lendo = D.conhecimento.itens.filter(x => x.status === 'andamento').slice(0, 3);
@@ -188,14 +208,14 @@ function rRotina() {
     </div>
   </div>
 
+  ${fraseH}
   <div class="tip"><b class="row" style="gap:6px">${dtH}</b>${esc(dx)}<div class="row between" style="margin-top:8px"><span class="muted small">${i + 1} de ${ds.length}</span><button class="btn-sm" id="nextTip">Próxima dica →</button></div></div>
 
   <div class="two">
     <div class="tile mini" data-go="conhecimento"><div class="tile-ic">${ic('library')}</div><div class="grow"><b>Continuar</b>${lendo.length ? lendo.map(x => `<div class="muted small ell">${esc(x.titulo)}${x.progresso ? ' · ' + esc(x.progresso) : ''}</div>`).join('') : '<div class="muted small">Nada em andamento</div>'}</div></div>
     <div class="tile mini" data-go="closet"><div class="tile-ic">${ic('shirt')}</div><div class="grow"><b>Look do dia</b>${look.length ? look.map(x => `<div class="muted small ell">${esc(x.nome)}</div>`).join('') : '<div class="muted small">Adicione suas roupas</div>'}</div></div>
   </div>
-
-  ${fraseH}`;
+`;
   view.querySelectorAll('[data-ck]').forEach(b => b.onclick = e => { e.stopPropagation(); toggleCheck(b.dataset.ck); });
   view.querySelectorAll('[data-go]').forEach(t => t.onclick = () => goTo(t.dataset.go));
   const fe = $('#frase'); if (fe) fe.onclick = () => { D.rotina.fraseExtra = (D.rotina.fraseExtra || 0) + 1; save(); rRotina(); };
@@ -223,7 +243,7 @@ function rTreino() {
     if (!td) { tv.innerHTML = `<div class="empty">Crie sua primeira ficha em "Fichas".</div>`; return; }
     tv.innerHTML = `<div class="card"><h2>${esc(td.nome)} ${feito ? '<span class="chip ok">Feito hoje</span>' : ''}</h2>
       <p class="muted small">Toque no exercício para ver notas, dicas e evolução. Ajuste a carga aqui se mudou.</p>
-      ${td.exercicios.map(e => `<div class="ex-row" style="padding:8px 0;border-bottom:1px solid #2a2d3c"><div data-exo="${e.id}" style="cursor:pointer"><b>${esc(e.nome)}</b> <span class="muted">›</span>${recs.includes(e.id) ? ` <span class="chip rec">${ic('trophy')} Recorde</span>` : ''}<div class="muted small">${esc(e.series)}${e.notas?.length ? ' · ' + ic('notebook-pen') + ' ' + e.notas.length : ''}</div></div><div class="row"><input class="pill-input" type="number" inputmode="decimal" data-ex="${e.id}" value="${e.carga ?? ''}"> kg</div></div>`).join('')}
+      ${td.exercicios.map(e => `<div class="ex-row" style="padding:8px 0;border-bottom:1px solid var(--line)"><div data-exo="${e.id}" style="cursor:pointer"><b>${esc(e.nome)}</b> <span class="muted">›</span>${recs.includes(e.id) ? ` <span class="chip rec">${ic('trophy')} Recorde</span>` : ''}<div class="muted small">${esc(e.series)}${e.notas?.length ? ' · ' + ic('notebook-pen') + ' ' + e.notas.length : ''}</div></div><div class="row"><input class="pill-input" type="number" inputmode="decimal" data-ex="${e.id}" value="${e.carga ?? ''}"> kg</div></div>`).join('')}
       <div class="row" style="margin-top:12px;gap:8px"><button class="${feito ? '' : 'btn-acc'}" id="done" style="flex:1">${feito ? 'Desmarcar' : ic('check') + ' Treinei'}</button>
       ${D.treino.dias.length > 1 && !feito ? `<select id="trocar" style="flex:1;margin:0"><option value="">Trocar treino…</option>${D.treino.dias.map(d => `<option value="${d.id}">${esc(d.nome)}</option>`).join('')}</select>` : ''}</div></div>`;
     tv.querySelectorAll('[data-ex]').forEach(inp => inp.onchange = () => { const e = td.exercicios.find(x => x.id === inp.dataset.ex); e.carga = +inp.value; const h = D.treino.historico.find(x => x.data === today()); if (h) { h.cargas[e.id] = e.carga; save(); rTreino(); } else save(); });
@@ -285,16 +305,16 @@ function lineChart(pts) {
   const x = i => P + i * (W - P - 10) / (pts.length - 1), y = v => H - 22 - (v - mn) / (mx - mn) * (H - 40);
   const path = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[1]).toFixed(1)}`).join('');
   const first = ys[0], last = ys[ys.length - 1], diff = last - first;
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}"><text x="2" y="${y(mx) + 4}" fill="#9a9fb2" font-size="10">${mx}</text><text x="2" y="${y(mn) + 4}" fill="#9a9fb2" font-size="10">${mn}</text>
-  <path d="${path}" fill="none" stroke="#7c8cff" stroke-width="2.5" stroke-linejoin="round"/>${pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p[1])}" r="3.5" fill="#7c8cff"/>`).join('')}
-  <text x="${P}" y="${H - 4}" fill="#9a9fb2" font-size="10">${fmtDate(pts[0][0])}</text><text x="${W - 10}" y="${H - 4}" fill="#9a9fb2" font-size="10" text-anchor="end">${fmtDate(pts[pts.length - 1][0])}</text></svg>
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}"><text x="2" y="${y(mx) + 4}" style="fill:var(--muted)" font-size="10">${mx}</text><text x="2" y="${y(mn) + 4}" style="fill:var(--muted)" font-size="10">${mn}</text>
+  <path d="${path}" fill="none" style="stroke:var(--acc)" stroke-width="2.5" stroke-linejoin="round"/>${pts.map((p, i) => `<circle cx="${x(i)}" cy="${y(p[1])}" r="3.5" style="fill:var(--acc)"/>`).join('')}
+  <text x="${P}" y="${H - 4}" style="fill:var(--muted)" font-size="10">${fmtDate(pts[0][0])}</text><text x="${W - 10}" y="${H - 4}" style="fill:var(--muted)" font-size="10" text-anchor="end">${fmtDate(pts[pts.length - 1][0])}</text></svg>
   <p class="small" style="margin:4px 0 0;color:${diff > 0 ? 'var(--ok)' : 'var(--muted)'}">${diff > 0 ? '▲ +' : diff < 0 ? '▼ ' : ''}${diff} kg desde o início · atual ${last} kg</p>`;
 }
 function barChart(entries) {
   if (!entries.length) return '<p class="muted small">Dê check nos treinos para ver aqui.</p>';
   const mx = Math.max(...entries.map(e => e[1])); const W = 320, H = 140, bw = (W - 20) / entries.length;
   const meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" style="height:140px">${entries.map(([m, v], i) => { const h = v / mx * (H - 40); return `<rect x="${10 + i * bw + bw * .2}" y="${H - 20 - h}" width="${bw * .6}" height="${h}" rx="5" fill="#7c8cff"/><text x="${10 + i * bw + bw / 2}" y="${H - 24 - h}" fill="#eef0f6" font-size="11" text-anchor="middle">${v}</text><text x="${10 + i * bw + bw / 2}" y="${H - 5}" fill="#9a9fb2" font-size="10" text-anchor="middle">${meses[+m.slice(5) - 1]}</text>`; }).join('')}</svg>`;
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" style="height:140px">${entries.map(([m, v], i) => { const h = v / mx * (H - 40); return `<rect x="${10 + i * bw + bw * .2}" y="${H - 20 - h}" width="${bw * .6}" height="${h}" rx="5" style="fill:var(--acc)"/><text x="${10 + i * bw + bw / 2}" y="${H - 24 - h}" style="fill:var(--text)" font-size="11" text-anchor="middle">${v}</text><text x="${10 + i * bw + bw / 2}" y="${H - 5}" style="fill:var(--muted)" font-size="10" text-anchor="middle">${meses[+m.slice(5) - 1]}</text>`; }).join('')}</svg>`;
 }
 
 /* ===== SKIN CARE ===== */
@@ -524,7 +544,7 @@ function editRoupa(r) {
   <label class="row" style="margin:8px 0 14px"><input type="checkbox" id="nc" style="width:auto;margin:0" ${r.naoCombina ? 'checked' : ''}> Não combina mais com o resto / não faz mais sentido</label>
   ${novo ? '' : `<p class="muted small">Usada ${r.usos.length}x · ${usoInfo(r).ult ? 'último uso ' + fmtDate(usoInfo(r).ult) : 'nunca marcada'}</p><button id="usei" style="width:100%;margin-bottom:8px">${r.usos.includes(today()) ? ic('check') + ' Usada hoje (desmarcar)' : ic('shirt') + ' Usei hoje'}</button>`}
   <button class="btn-acc" id="ok" style="width:100%">Salvar</button>${novo ? '' : '<button class="btn-del" id="del" style="width:100%;margin-top:8px">Apagar / doei</button>'}`, async s => {
-    const showFoto = u => s.querySelector('#fp').innerHTML = u ? `<img src="${u}" style="width:100%;max-height:300px;object-fit:contain;border-radius:14px;background:#14151d">` : '';
+    const showFoto = u => s.querySelector('#fp').innerHTML = u ? `<img src="${u}" style="width:100%;max-height:300px;object-fit:contain;border-radius:14px;background:var(--input)">` : '';
     showFoto(await fotoURL(r.fotoId));
     s.querySelector('#ft').onchange = async e => { const f = e.target.files[0]; if (f) { novaFoto = await resizeImage(f); showFoto(novaFoto); } };
     s.querySelectorAll('#q [data-n]').forEach(b => b.onclick = () => { r.qualidade = +b.dataset.n; s.querySelectorAll('#q [data-n]').forEach(x => x.classList.toggle('on', +x.dataset.n <= r.qualidade)); });
@@ -537,9 +557,10 @@ function editRoupa(r) {
 }
 
 /* ===== Menu: backup ===== */
-$('#menuBtn').onclick = () => openSheet(`<h2>Backup <span class="chip">versão 6</span></h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
+$('#menuBtn').onclick = () => openSheet(`<h2>Ajustes <span class="chip">versão 7</span></h2><label>Aparência</label><div class="theme-row"><button data-th="dark" class="${tema() === 'dark' ? 'on' : ''}">${ic('moon')} Escuro</button><button data-th="light" class="${tema() === 'light' ? 'on' : ''}">${ic('sun')} Claro</button></div><h2 style="font-size:17px">Backup</h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
 <button class="btn-acc" id="exp" style="width:100%;margin-bottom:8px">${ic('download')} Exportar backup</button>
 <label class="btn" style="display:block;text-align:center;color:var(--text);font-size:15px">${ic('upload')} Restaurar backup<input type="file" accept="application/json,.json" id="imp" style="display:none"></label>`, s => {
+  s.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { localStorage.setItem('zozo-tema', b.dataset.th); aplicarTema(); s.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b)); render(); });
   s.querySelector('#exp').onclick = async () => {
     D.ultimoBackup = today(); save();
     const blob = new Blob([JSON.stringify({ app: 'zozo', versao: 1, dados: D, fotos: await allFotos() })], { type: 'application/json' });
@@ -552,6 +573,9 @@ $('#menuBtn').onclick = () => openSheet(`<h2>Backup <span class="chip">versão 6
   };
 });
 
+function tema() { return localStorage.getItem('zozo-tema') || 'dark'; }
+function aplicarTema() { const t = tema(); document.documentElement.dataset.theme = t; document.querySelector('meta[name=theme-color]').content = t === 'light' ? '#f4f8f8' : '#12131a'; }
+aplicarTema();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 if (navigator.storage?.persist) navigator.storage.persist();
 render();
