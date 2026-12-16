@@ -149,3 +149,31 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 
 main{padding-top:8px}
 .theme-row{display:flex;gap:8px;margin:4px 0 16px}.theme-row button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px}.theme-row button.on{background:var(--acc);color:#fff}
+/* v8: sequência semanal */
+.seq-ic{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:rgba(255,181,71,.16);color:var(--warn)}
+.seq-ic .ic{width:22px;height:22px}
+.meta-sel{width:auto;margin:0;padding:6px 8px;font-size:13px}
+.wk-row{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:12px}
+.wk{aspect-ratio:1;border-radius:50%;display:grid;place-items:center;font-size:12px;color:var(--muted);background:var(--input);border:1.5px solid transparent;max-width:40px;margin:auto;width:100%}
+.wk.on{background:linear-gradient(135deg,var(--acc),var(--ok));color:#fff}
+.wk.on .ic{width:16px;height:16px;stroke-width:3}
+.wk.hoje{border-color:var(--acc)}
+/* v8: modo claro mais colorido */
+:root[data-theme=light] body{background:linear-gradient(180deg,#e3f2f9 0,#eaf6f3 220px,var(--bg) 520px) fixed}
+:root[data-theme=light] .topbar{background:rgba(227,242,249,.88)}
+:root[data-theme=light] .tile.t-treino{background:linear-gradient(135deg,#dcf5ea,#ffffff 70%)}
+:root[data-theme=light] .tile.t-skin{background:linear-gradient(135deg,#dcecfb,#ffffff 70%)}
+:root[data-theme=light] .tile.mini:first-child{background:linear-gradient(135deg,#d9f3f0,#ffffff 75%)}
+:root[data-theme=light] .tile.mini:last-child{background:linear-gradient(135deg,#e3ecfd,#ffffff 75%)}
+:root[data-theme=light] .tile.done{border-color:rgba(31,176,124,.45)}
+:root[data-theme=light] .tip{background:linear-gradient(135deg,#cfe8fb,#cdf1e6)}
+:root[data-theme=light] .seq{background:linear-gradient(135deg,#fff3df,#ffffff 65%)}
+:root[data-theme=light] .seg{background:#e2eef1}
+:root[data-theme=light] .seg button.on{background:linear-gradient(90deg,var(--acc),#1fb5a8);color:#fff}
+:root[data-theme=light] .card h2{color:#0f5f7a}
+:root[data-theme=light] .chip{background:#e2eef1;color:#41606b}
+:root[data-theme=light] .prog{height:8px;background:#dbe8ec}
+:root[data-theme=light] .prog div{background:linear-gradient(90deg,#2f95e6,#1fb5a8,#1fb07c)}
+:root[data-theme=light] .tabbar button.active{color:#0f5f7a}
+:root[data-theme=light] .tabbar button.active span{color:#1fb5a8}
+:root[data-theme=light] .rot-item,:root[data-theme=light] .stats div{background:linear-gradient(135deg,#e6f3fb,#e4f7f1)}

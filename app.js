@@ -96,10 +96,22 @@ function treinoDoDia() {
   const i = dias.findIndex(d => d.id === last.diaId); return dias[(i + 1) % dias.length];
 }
 function streak(kind) { let n = 0; const d = new Date(); for (;;) { const k = d.toLocaleDateString('sv-SE'); if (kind === 'skin' ? (D.rotina.checks[k]?.skinAM && D.rotina.checks[k]?.skinPM) : D.rotina.checks[k]?.[kind]) { n++; d.setDate(d.getDate() - 1); } else if (n === 0 && k === today()) { d.setDate(d.getDate() - 1); } else break; } return n; }
+// Sequência semanal: a semana (seg a dom) conta se tiver pelo menos `meta` treinos
+function inicioSemana(d) { const x = new Date(d); const k = (x.getDay() + 6) % 7; x.setDate(x.getDate() - k); x.setHours(12, 0, 0, 0); return x; }
+function treinosNaSemana(ini) { let n = 0; const x = new Date(ini); for (let i = 0; i < 7; i++) { if (D.rotina.checks[x.toLocaleDateString('sv-SE')]?.treino) n++; x.setDate(x.getDate() + 1); } return n; }
+function seqSemanas() {
+  const meta = D.treino.metaSemana || 3; const atual = inicioSemana(new Date());
+  const feitosAtual = treinosNaSemana(atual);
+  let n = feitosAtual >= meta ? 1 : 0; const w = new Date(atual);
+  for (;;) { w.setDate(w.getDate() - 7); if (treinosNaSemana(w) >= meta) n++; else break; if (n > 520) break; }
+  return { semanas: n, feitosAtual, meta, atual };
+}
 function dicas() {
   const t = [];
   // treino
-  const sTre = streak('treino'); if (sTre >= 3) t.push(['🔥 Sequência', `Você treinou ${sTre} dias seguidos. Lembre de encaixar um dia de descanso para recuperar.`]);
+  const sq = seqSemanas(); const falta = sq.meta - sq.feitosAtual; const diasRest = 7 - ((new Date().getDay() + 6) % 7);
+  if (falta > 0 && falta <= diasRest && sq.semanas > 0) t.push(['🔥 Sequência', `Faltam ${falta} treino(s) esta semana para manter sua sequência de ${sq.semanas} semana(s).`]);
+  else if (falta <= 0) t.push(['🔥 Sequência', `Meta da semana batida (${sq.feitosAtual}/${sq.meta})! Sequência de ${sq.semanas} semana(s).`]);
   const ultTreino = [...D.treino.historico].reverse()[0];
   if (ultTreino && daysBetween(ultTreino.data, today()) >= 4) t.push(['🏋️ Treino', `Seu último treino foi há ${daysBetween(ultTreino.data, today())} dias. Que tal o ${treinoDoDia()?.nome || 'treino'} hoje?`]);
   for (const d of D.treino.dias) for (const ex of d.exercicios) {
@@ -195,7 +207,7 @@ function rRotina() {
 
   <div class="tile t-treino ${c.treino ? 'done' : ''}" data-go="treino">
     <div class="tile-ic">${ic('dumbbell')}</div>
-    <div class="grow"><b>${td ? esc(td.nome) : 'Treino'}</b><div class="muted small">${td ? td.exercicios.length + ' exercícios' : 'Cadastre suas fichas'} · ${ic('flame')} ${streak('treino')} dia(s)</div></div>
+    <div class="grow"><b>${td ? esc(td.nome) : 'Treino'}</b><div class="muted small">${td ? td.exercicios.length + ' exercícios' : 'Cadastre suas fichas'} · ${ic('flame')} ${seqSemanas().semanas} sem. · ${seqSemanas().feitosAtual}/${seqSemanas().meta}</div></div>
     ${box('treino', c.treino)}
   </div>
 
@@ -241,7 +253,12 @@ function rTreino() {
   if (s === 'hoje') {
     const td = treinoDoDia(); const feito = D.rotina.checks[today()]?.treino; const recs = recordesHoje();
     if (!td) { tv.innerHTML = `<div class="empty">Crie sua primeira ficha em "Fichas".</div>`; return; }
-    tv.innerHTML = `<div class="card"><h2>${esc(td.nome)} ${feito ? '<span class="chip ok">Feito hoje</span>' : ''}</h2>
+    const sq = seqSemanas(); const dd = new Date(sq.atual); const hojeK = today();
+    const bolas = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map((l, k) => { const key = dd.toLocaleDateString('sv-SE'); dd.setDate(dd.getDate() + 1); const on = D.rotina.checks[key]?.treino; return `<span class="wk ${on ? 'on' : ''} ${key === hojeK ? 'hoje' : ''}">${on ? ic('check') : l}</span>`; }).join('');
+    const seqH = `<div class="card seq"><div class="row between"><div class="row grow" style="gap:10px"><span class="seq-ic">${ic('flame')}</span><div><b style="font-size:20px">${sq.semanas}</b> <span class="muted small">${sq.semanas === 1 ? 'semana' : 'semanas'}</span><div class="muted small">${sq.feitosAtual}/${sq.meta} nesta semana</div></div></div>
+      <select id="meta" class="meta-sel">${[2, 3, 4, 5, 6].map(n => `<option value="${n}" ${n === sq.meta ? 'selected' : ''}>meta ${n}x</option>`).join('')}</select></div>
+      <div class="wk-row">${bolas}</div></div>`;
+    tv.innerHTML = seqH + `<div class="card"><h2>${esc(td.nome)} ${feito ? '<span class="chip ok">Feito hoje</span>' : ''}</h2>
       <p class="muted small">Toque no exercício para ver notas, dicas e evolução. Ajuste a carga aqui se mudou.</p>
       ${td.exercicios.map(e => `<div class="ex-row" style="padding:8px 0;border-bottom:1px solid var(--line)"><div data-exo="${e.id}" style="cursor:pointer"><b>${esc(e.nome)}</b> <span class="muted">›</span>${recs.includes(e.id) ? ` <span class="chip rec">${ic('trophy')} Recorde</span>` : ''}<div class="muted small">${esc(e.series)}${e.notas?.length ? ' · ' + ic('notebook-pen') + ' ' + e.notas.length : ''}</div></div><div class="row"><input class="pill-input" type="number" inputmode="decimal" data-ex="${e.id}" value="${e.carga ?? ''}"> kg</div></div>`).join('')}
       <div class="row" style="margin-top:12px;gap:8px"><button class="${feito ? '' : 'btn-acc'}" id="done" style="flex:1">${feito ? 'Desmarcar' : ic('check') + ' Treinei'}</button>
@@ -249,6 +266,7 @@ function rTreino() {
     tv.querySelectorAll('[data-ex]').forEach(inp => inp.onchange = () => { const e = td.exercicios.find(x => x.id === inp.dataset.ex); e.carga = +inp.value; const h = D.treino.historico.find(x => x.data === today()); if (h) { h.cargas[e.id] = e.carga; save(); rTreino(); } else save(); });
     tv.querySelectorAll('[data-exo]').forEach(el => el.onclick = () => abrirExercicio(td.exercicios.find(x => x.id === el.dataset.exo)));
     tv.querySelector('#done').onclick = () => toggleCheck('treino');
+    tv.querySelector('#meta').onchange = e => { D.treino.metaSemana = +e.target.value; save(); rTreino(); };
     const tr = tv.querySelector('#trocar'); if (tr) tr.onchange = () => { if (tr.value) { D.treino.proximo = tr.value; save(); rTreino(); } };
   }
   if (s === 'graficos') {
@@ -557,7 +575,7 @@ function editRoupa(r) {
 }
 
 /* ===== Menu: backup ===== */
-$('#menuBtn').onclick = () => openSheet(`<h2>Ajustes <span class="chip">versão 7</span></h2><label>Aparência</label><div class="theme-row"><button data-th="dark" class="${tema() === 'dark' ? 'on' : ''}">${ic('moon')} Escuro</button><button data-th="light" class="${tema() === 'light' ? 'on' : ''}">${ic('sun')} Claro</button></div><h2 style="font-size:17px">Backup</h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
+$('#menuBtn').onclick = () => openSheet(`<h2>Ajustes <span class="chip">versão 8</span></h2><label>Aparência</label><div class="theme-row"><button data-th="dark" class="${tema() === 'dark' ? 'on' : ''}">${ic('moon')} Escuro</button><button data-th="light" class="${tema() === 'light' ? 'on' : ''}">${ic('sun')} Claro</button></div><h2 style="font-size:17px">Backup</h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
 <button class="btn-acc" id="exp" style="width:100%;margin-bottom:8px">${ic('download')} Exportar backup</button>
 <label class="btn" style="display:block;text-align:center;color:var(--text);font-size:15px">${ic('upload')} Restaurar backup<input type="file" accept="application/json,.json" id="imp" style="display:none"></label>`, s => {
   s.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { localStorage.setItem('zozo-tema', b.dataset.th); aplicarTema(); s.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b)); render(); });
