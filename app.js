@@ -31,6 +31,7 @@ const save = () => localStorage.setItem(KEY, JSON.stringify(D));
 // Migrações: adaptam dados antigos sem perder nada
 function migrar() {
   D.skin.produtos.forEach(p => { if (!p.agenda) { const per = p.periodo || ''; p.agenda = {}; for (let d = 0; d < 7; d++) p.agenda[d] = { am: per.startsWith('Manhã'), pm: per === 'Noite' || per === 'Manhã e noite' }; } });
+  D.skin.produtos.forEach(p => { if (p.nivel == null) { const l = p.usosTotais ? Math.max(0, 1 - (p.usados || 0) / p.usosTotais) : 1; p.nivel = Math.round(l * 20) * 5; } });
   D.treino.dias.forEach(d => d.exercicios.forEach(e => { e.notas = e.notas || []; }));
   D.versao = 2; save();
 }
@@ -74,7 +75,7 @@ function seg(key, opts) { return `<div class="seg">${opts.map(([v, l]) => `<butt
 view.addEventListener('click', e => { const b = e.target.closest('[data-seg]'); if (b) { sub[b.dataset.seg] = b.dataset.v; render(); } });
 
 /* ===== Assistente (dicas por regras, sem internet) ===== */
-function dropLevel(p) { return Math.max(0, 1 - p.usados / Math.max(1, p.usosTotais)); }
+function dropLevel(p) { return Math.max(0, Math.min(1, (p.nivel ?? 100) / 100)); }
 function usoInfo(r) { const ult = r.usos.length ? r.usos[r.usos.length - 1] : null; const desde = daysBetween(ult || r.criado, today()); const em90 = r.usos.filter(d => daysBetween(d, today()) <= 90).length; return { ult, desde, em90 }; }
 function motivosDoacao(r) {
   const m = []; const u = usoInfo(r);
@@ -167,7 +168,6 @@ function rRotina() {
 function toggleCheck(kind) {
   const k = today(); const c = D.rotina.checks[k] = D.rotina.checks[k] || {};
   c[kind] = !c[kind];
-  if (kind === 'skinAM' || kind === 'skinPM') produtosDe(dowHoje(), kind === 'skinAM' ? 'am' : 'pm').forEach(p => { p.usados = Math.max(0, p.usados + (c[kind] ? 1 : -1)); });
   if (kind === 'treino') {
     if (c.treino) { const td = treinoDoDia(); if (td && !D.treino.historico.some(h => h.data === k)) { const cargas = {}; td.exercicios.forEach(e => cargas[e.id] = +e.carga || 0); D.treino.historico.push({ data: k, diaId: td.id, cargas }); } D.treino.proximo = null; }
     else D.treino.historico = D.treino.historico.filter(h => h.data !== k);
@@ -267,47 +267,55 @@ function dropSVG(level) {
   <rect x="0" y="${38 - 36 * lvl}" width="30" height="38" fill="${col}" clip-path="url(#${id})"/><path d="M15 2 C15 2 3 16 3 24 a12 12 0 0 0 24 0 C27 16 15 2 15 2Z" fill="none" stroke="${col}" stroke-width="2"/></svg>`;
 }
 function nivelTxt(l) { return l <= .05 ? 'Vazio' : l <= .2 ? 'Quase vazio' : l <= .5 ? 'Meio cheio' : l <= .85 ? 'Quase cheio' : 'Cheio'; }
-function prodLi(p) { const l = dropLevel(p); return `<li data-p="${p.id}" style="cursor:pointer">${dropSVG(l)}<div class="grow"><b>${esc(p.nome)}</b><div class="muted small">${resumoAgenda(p)}</div></div><span class="chip ${l <= .2 ? 'bad' : l <= .5 ? 'warn' : ''}">${nivelTxt(l)}</span></li>`; }
+function prodMini(p) { const l = dropLevel(p); return `<li>${dropSVG(l)}<div class="grow"><b>${esc(p.nome)}</b></div><span class="muted small">${Math.round(l * 100)}%</span></li>`; }
 function resumoAgenda(p) {
   const a = p.agenda || {}; const am = [], pm = [];
   for (let d = 0; d < 7; d++) { if (a[d]?.am) am.push(d); if (a[d]?.pm) pm.push(d); }
   const f = l => l.length === 7 ? 'todo dia' : l.length ? l.map(d => DIAS[d]).join(', ') : '';
-  return [am.length ? '☀️ ' + f(am) : '', pm.length ? '🌙 ' + f(pm) : ''].filter(Boolean).join(' · ') || 'Fora do calendário';
+  if (am.length && am.join() === pm.join()) return '☀️🌙 ' + f(am);
+  return [am.length ? '☀️ ' + f(am) : '', pm.length ? '🌙 ' + f(pm) : ''].filter(Boolean).join(' · ') || 'Sem dias marcados';
 }
 function rSkin() {
-  if (sub.skinDia == null) sub.skinDia = dowHoje();
-  const d = sub.skinDia, ehHoje = d === dowHoje(); const c = D.rotina.checks[today()] || {};
-  const per = (k, nome) => { const l = produtosDe(d, k); const ck = k === 'am' ? 'skinAM' : 'skinPM';
-    return `<div class="card"><h2>${nome} ${ehHoje ? `<button class="ckbox ${c[ck] ? 'on' : ''}" data-ck="${ck}">${c[ck] ? '✓' : ''}</button>` : ''}</h2><ul class="list">${l.map(prodLi).join('') || '<li class="muted">Nenhum produto</li>'}</ul></div>`; };
-  view.innerHTML = `<div class="seg">${DIAS.map((n, i) => `<button data-dia="${i}" class="${i === d ? 'on' : ''}">${n}${i === dowHoje() ? ' •' : ''}</button>`).join('')}</div>
-  ${ehHoje ? '' : `<p class="muted small">Vendo ${DIAS[d]}. O check só aparece no dia de hoje.</p>`}
-  ${per('am', '☀️ Manhã')}${per('pm', '🌙 Noite')}
-  <div class="card"><h2>Todos os produtos <button class="btn-sm" id="novo">+ Produto</button></h2><ul class="list">${D.skin.produtos.map(prodLi).join('') || '<li class="muted">Adicione seus produtos</li>'}</ul></div>
-  <p class="muted small">Cada check gasta um uso dos produtos daquele período do dia. A gota mostra quanto ainda tem.</p>`;
-  view.querySelectorAll('[data-dia]').forEach(b => b.onclick = () => { sub.skinDia = +b.dataset.dia; rSkin(); });
-  view.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => toggleCheck(b.dataset.ck));
-  $('#novo').onclick = () => editProduto(null);
-  view.querySelectorAll('[data-p]').forEach(li => li.onclick = () => editProduto(D.skin.produtos.find(p => p.id === li.dataset.p)));
+  if (sub.skin !== 'produtos') sub.skin = 'semana';
+  view.innerHTML = seg('skin', [['semana', '📅 Semana'], ['produtos', '🧴 Meus produtos']]) + '<div id="sv"></div>';
+  const sv = $('#sv');
+  if (sub.skin === 'semana') {
+    if (sub.skinDia == null) sub.skinDia = dowHoje();
+    const d = sub.skinDia, ehHoje = d === dowHoje(); const c = D.rotina.checks[today()] || {};
+    const per = (k, nome) => { const l = produtosDe(d, k); const ck = k === 'am' ? 'skinAM' : 'skinPM';
+      return `<div class="card"><h2>${nome} ${ehHoje ? `<button class="ckbox ${c[ck] ? 'on' : ''}" data-ck="${ck}">${c[ck] ? '✓' : ''}</button>` : ''}</h2><ul class="list">${l.map(prodMini).join('') || '<li class="muted small">Nenhum produto nesse turno</li>'}</ul></div>`; };
+    sv.innerHTML = `<div class="seg">${DIAS.map((n, i) => `<button data-dia="${i}" class="${i === d ? 'on' : ''}">${n}${i === dowHoje() ? ' •' : ''}</button>`).join('')}</div>
+    ${per('am', '☀️ Manhã')}${per('pm', '🌙 Noite')}`;
+    sv.querySelectorAll('[data-dia]').forEach(b => b.onclick = () => { sub.skinDia = +b.dataset.dia; rSkin(); });
+    sv.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => toggleCheck(b.dataset.ck));
+  } else {
+    sv.innerHTML = `<button class="btn-acc" id="novo" style="width:100%;margin:8px 0">+ Adicionar produto</button>
+    <div class="card"><ul class="list">${D.skin.produtos.map(p => { const l = dropLevel(p); return `<li><span data-p="${p.id}" style="cursor:pointer" class="row grow">${dropSVG(l)}<span class="grow"><b>${esc(p.nome)}</b><div class="muted small">${resumoAgenda(p)}</div></span></span><span style="text-align:right"><b>${Math.round(l * 100)}%</b>${p.ml ? `<div class="muted small">~${Math.round(p.ml * l)} ml</div>` : ''}<button class="btn-sm" data-menos="${p.id}" style="margin-top:4px">−5%</button></span></li>`; }).join('') || '<li class="muted">Adicione seus produtos</li>'}</ul></div>
+    <p class="muted small">Toque no produto para editar os dias, o turno e o nível. O botão −5% serve para ir descontando aos poucos.</p>`;
+    sv.querySelector('#novo').onclick = () => editProduto(null);
+    sv.querySelectorAll('[data-p]').forEach(li => li.onclick = () => editProduto(D.skin.produtos.find(p => p.id === li.dataset.p)));
+    sv.querySelectorAll('[data-menos]').forEach(b => b.onclick = () => { const p = D.skin.produtos.find(x => x.id === b.dataset.menos); p.nivel = Math.max(0, (p.nivel ?? 100) - 5); save(); rSkin(); });
+  }
 }
 function editProduto(p) {
-  const novo = !p; p = p ? { ...p, agenda: JSON.parse(JSON.stringify(p.agenda || {})) } : { id: uid(), nome: '', usosTotais: 60, usados: 0, agenda: {} };
-  if (novo && sub.skinDia != null) p.agenda[sub.skinDia] = { am: true, pm: false };
-  const lvl = Math.round(dropLevel(p) * 100);
+  const novo = !p; p = p ? { ...p, agenda: JSON.parse(JSON.stringify(p.agenda || {})) } : { id: uid(), nome: '', ml: '', nivel: 100, agenda: {} };
   const draw = s => {
-    s.innerHTML = `<h2>${novo ? 'Novo produto' : esc(p.nome)}</h2><label>Nome</label><input id="n" value="${esc(p.nome)}" placeholder="Ex: Sérum vitamina C">
-    <label>Quando usa (toque para marcar)</label>
-    <div class="agenda"><span></span><span class="muted small">☀️</span><span class="muted small">🌙</span>
+    s.innerHTML = `<h2>${novo ? 'Novo produto' : esc(p.nome)}</h2>
+    <div class="row">${dropSVG((p.nivel ?? 100) / 100)}<div class="grow"><label>Quanto ainda tem: <b id="lv">${p.nivel}%</b><span id="mlr" class="muted"></span></label><input id="nv" type="range" min="0" max="100" step="5" value="${p.nivel}"></div></div>
+    <div class="row"><div class="grow"><label>Nome</label><input id="n" value="${esc(p.nome)}" placeholder="Ex: Sérum vitamina C"></div><div style="width:110px"><label>Tamanho (ml)</label><input id="ml" type="number" inputmode="decimal" value="${p.ml ?? ''}" placeholder="30"></div></div>
+    <label>Dias e turnos em que usa</label>
+    <div class="agenda"><span></span><span class="muted small">☀️ Manhã</span><span class="muted small">🌙 Noite</span>
     ${DIAS.map((n, i) => `<span>${n}</span><button data-ag="${i}-am" class="${p.agenda[i]?.am ? 'on' : ''}">${p.agenda[i]?.am ? '✓' : ''}</button><button data-ag="${i}-pm" class="${p.agenda[i]?.pm ? 'on' : ''}">${p.agenda[i]?.pm ? '✓' : ''}</button>`).join('')}</div>
     <div class="row" style="gap:6px;margin:8px 0 12px"><button class="btn-sm" data-all="am">Toda manhã</button><button class="btn-sm" data-all="pm">Toda noite</button><button class="btn-sm" data-all="x">Limpar</button></div>
-    <label>Quantas aplicações dura um frasco (aproximado)</label><input id="tot" type="number" inputmode="numeric" value="${p.usosTotais}">
-    <label>Nível atual: <b id="lv">${lvl}%</b></label><input id="nv" type="range" min="0" max="100" value="${lvl}">
-    <button class="btn-acc" id="ok" style="width:100%">Salvar</button>${novo ? '' : `<button id="refil" style="width:100%;margin-top:8px">🔄 Comprei um novo (encher)</button><button class="btn-del" id="del" style="width:100%;margin-top:8px">Apagar produto</button>`}`;
-    const grab = () => { p.nome = s.querySelector('#n').value; p.usosTotais = Math.max(1, +s.querySelector('#tot').value || 60); p._nv = +s.querySelector('#nv').value; };
-    s.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => { grab(); const [d, k] = b.dataset.ag.split('-'); p.agenda[d] = p.agenda[d] || {}; p.agenda[d][k] = !p.agenda[d][k]; draw(s); s.querySelector('#nv').value = p._nv; s.querySelector('#lv').textContent = p._nv + '%'; });
-    s.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { grab(); const k = b.dataset.all; for (let d = 0; d < 7; d++) { p.agenda[d] = p.agenda[d] || {}; if (k === 'x') p.agenda[d] = {}; else p.agenda[d][k] = true; } draw(s); s.querySelector('#nv').value = p._nv; s.querySelector('#lv').textContent = p._nv + '%'; });
-    s.querySelector('#nv').oninput = e => s.querySelector('#lv').textContent = e.target.value + '%';
-    s.querySelector('#ok').onclick = () => { grab(); p.nome = p.nome.trim() || 'Produto'; p.usados = Math.round(p.usosTotais * (1 - p._nv / 100)); delete p._nv; const i = D.skin.produtos.findIndex(x => x.id === p.id); if (i >= 0) D.skin.produtos[i] = p; else D.skin.produtos.push(p); save(); closeSheet(); render(); };
-    const r = s.querySelector('#refil'); if (r) r.onclick = () => { const o = D.skin.produtos.find(x => x.id === p.id); o.usados = 0; save(); closeSheet(); render(); };
+    <button class="btn-acc" id="ok" style="width:100%">Salvar</button>${novo ? '' : `<button id="refil" style="width:100%;margin-top:8px">🔄 Comprei um novo (100%)</button><button class="btn-del" id="del" style="width:100%;margin-top:8px">Apagar produto</button>`}`;
+    const mlTxt = () => { const ml = +s.querySelector('#ml').value; s.querySelector('#mlr').textContent = ml ? ` · ~${Math.round(ml * p.nivel / 100)} ml` : ''; };
+    const grab = () => { p.nome = s.querySelector('#n').value; p.ml = +s.querySelector('#ml').value || ''; p.nivel = +s.querySelector('#nv').value; };
+    mlTxt(); s.querySelector('#ml').oninput = mlTxt;
+    s.querySelector('#nv').oninput = e => { p.nivel = +e.target.value; s.querySelector('#lv').textContent = p.nivel + '%'; s.querySelector('.drop').outerHTML = dropSVG(p.nivel / 100); mlTxt(); };
+    s.querySelectorAll('[data-ag]').forEach(b => b.onclick = () => { grab(); const [d, k] = b.dataset.ag.split('-'); p.agenda[d] = p.agenda[d] || {}; p.agenda[d][k] = !p.agenda[d][k]; draw(s); });
+    s.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { grab(); const k = b.dataset.all; for (let d = 0; d < 7; d++) { p.agenda[d] = p.agenda[d] || {}; if (k === 'x') p.agenda[d] = {}; else p.agenda[d][k] = true; } draw(s); });
+    s.querySelector('#ok').onclick = () => { grab(); p.nome = p.nome.trim() || 'Produto'; const i = D.skin.produtos.findIndex(x => x.id === p.id); if (i >= 0) D.skin.produtos[i] = p; else D.skin.produtos.push(p); save(); closeSheet(); render(); };
+    const r = s.querySelector('#refil'); if (r) r.onclick = () => { grab(); p.nivel = 100; draw(s); };
     const d = s.querySelector('#del'); if (d) d.onclick = () => { if (confirm('Apagar produto?')) { D.skin.produtos = D.skin.produtos.filter(x => x.id !== p.id); save(); closeSheet(); render(); } };
   };
   openSheet('', draw);
