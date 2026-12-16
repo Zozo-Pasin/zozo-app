@@ -3,7 +3,7 @@
 html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
 .topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;padding:calc(26px + env(safe-area-inset-top)) 18px 12px;background:var(--top);backdrop-filter:blur(10px)}
-.topbar h1{font-size:24px;margin:0}
+.topbar h1{font-size:min(24px,7vw);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 main{padding:4px 14px 20px;max-width:720px;margin:0 auto}
 .tabbar{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--bar);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
 .tabbar button{flex:1;background:none;border:0;color:var(--muted);font-size:11px;padding:8px 0 10px;display:flex;flex-direction:column;align-items:center;gap:2px}
@@ -48,7 +48,7 @@ label{font-size:13px;color:var(--muted)}
 .chip.warn{background:rgba(255,181,71,.18);color:var(--warn)}
 .chip.bad{background:rgba(255,107,122,.18);color:var(--bad)}
 .chip.ok{background:rgba(76,211,138,.18);color:var(--ok)}
-.drop{width:34px;height:43px;flex:none}
+.drop{width:43px;height:43px;flex:none}
 .stars{color:var(--warn);letter-spacing:1px}
 .star-pick button{background:none;font-size:28px;padding:2px 4px;color:var(--ckb)}
 .star-pick button.on{color:var(--warn)}
@@ -116,7 +116,7 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .frase{margin:14px 4px 16px;padding:2px 0;cursor:pointer}
 .frase blockquote{margin:0;font-style:italic;font-size:17px;line-height:1.5;color:var(--quote)}
 .frase figcaption{text-align:right;color:var(--quote2);font-size:13px;margin-top:6px}
-.repor{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--bad)}
+.repor{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--ok)}
 .chip.rec{background:rgba(255,181,71,.18);color:var(--warn);display:inline-flex;align-items:center;gap:3px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
 .stats div{background:var(--card);border-radius:14px;padding:10px 6px;text-align:center}

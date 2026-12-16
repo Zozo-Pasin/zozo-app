@@ -65,7 +65,7 @@ const $ = s => document.querySelector(s);
 const view = $('#view');
 let tab = 'rotina';
 const sub = { treino: 'hoje', conhecimento: 'andamento', closet: 'pecas' };
-const titles = { rotina: 'Rotina', treino: 'Treino', skin: 'Skin care', conhecimento: 'Conhecimento', closet: 'Closet' };
+const titles = { rotina: 'Cotidiano', treino: 'Crescimento', skin: 'Cuidados com a pele', conhecimento: 'Conhecimento', closet: 'Closet' };
 
 document.querySelectorAll('[data-ic]').forEach(el => el.innerHTML = ic(el.dataset.ic));
 $('#menuBtn').innerHTML = ic('ellipsis');
@@ -113,15 +113,15 @@ function dicas() {
   if (falta > 0 && falta <= diasRest && sq.semanas > 0) t.push(['🔥 Sequência', `Faltam ${falta} treino(s) esta semana para manter sua sequência de ${sq.semanas} semana(s).`]);
   else if (falta <= 0) t.push(['🔥 Sequência', `Meta da semana batida (${sq.feitosAtual}/${sq.meta})! Sequência de ${sq.semanas} semana(s).`]);
   const ultTreino = [...D.treino.historico].reverse()[0];
-  if (ultTreino && daysBetween(ultTreino.data, today()) >= 4) t.push(['🏋️ Treino', `Seu último treino foi há ${daysBetween(ultTreino.data, today())} dias. Que tal o ${treinoDoDia()?.nome || 'treino'} hoje?`]);
+  if (ultTreino && daysBetween(ultTreino.data, today()) >= 4) t.push(['🏋️ Crescimento', `Seu último treino foi há ${daysBetween(ultTreino.data, today())} dias. Que tal o ${treinoDoDia()?.nome || 'treino'} hoje?`]);
   for (const d of D.treino.dias) for (const ex of d.exercicios) {
     const regs = D.treino.historico.filter(h => h.cargas && ex.id in h.cargas);
     if (regs.length >= 4) { const ult = regs.slice(-4).map(h => +h.cargas[ex.id]); if (ult.every(c => c === ult[0])) t.push(['📈 Progressão', `${ex.nome} está com ${ult[0]} kg nos últimos 4 treinos. Se estiver fácil, tente subir um pouco a carga.`]); }
   }
   const rec = recordesHoje(); if (rec.length) { const nomes = D.treino.dias.flatMap(d => d.exercicios).filter(e => rec.includes(e.id)).map(e => e.nome); t.unshift(['🏆 Recorde', `Novo recorde pessoal hoje em ${nomes.join(', ')}! Mandou bem.`]); }
   // skin
-  for (const p of D.skin.produtos) { const l = dropLevel(p); if (l < REPOR) t.push(['💧 Skin care', `${p.nome} está acabando. Já pode colocar na lista de compras.`]); }
-  const sSk = streak('skin'); if (sSk >= 7) t.push(['✨ Skin care', `${sSk} dias seguidos de skin care. Constância é o que mais dá resultado!`]);
+  for (const p of D.skin.produtos) { const l = dropLevel(p); if (l <= REPOR) t.push(['💧 Cuidado', `${p.nome} está acabando. Já pode colocar na lista de compras.`]); }
+  const sSk = streak('skin'); if (sSk >= 7) t.push(['✨ Cuidado', `${sSk} dias seguidos de skin care. Constância é o que mais dá resultado!`]);
   // closet
   const doar = D.closet.roupas.filter(r => motivosDoacao(r).length); if (doar.length) t.push(['👕 Closet', `${doar.length} peça(s) com sugestão de doação. Veja na aba Closet → Doar.`]);
   const parada = D.closet.roupas.filter(r => { const u = usoInfo(r); return u.desde >= 30 && u.desde < 60; }).sort((a, b) => usoInfo(b).desde - usoInfo(a).desde)[0];
@@ -133,15 +133,15 @@ function dicas() {
   if (!and.length && D.conhecimento.itens.some(i => i.status === 'quero')) { const q = D.conhecimento.itens.find(i => i.status === 'quero'); t.push(['📚 Conhecimento', `Nada em andamento agora. Que tal começar "${q.titulo}" da sua lista?`]); }
   // dicas gerais: 2 por dia, sorteadas, para sempre ter algo novo
   const GERAIS = [
-    ['💧 Skin care', 'Protetor solar todo dia, mesmo nublado ou em casa perto da janela. Reaplique a cada 2 a 3 horas se ficar no sol.'],
-    ['💧 Skin care', 'Aplique os produtos do mais leve para o mais denso: sérum antes do hidratante, e protetor solar por último de manhã.'],
-    ['💧 Skin care', 'Ácidos e retinol costumam ir à noite, porque deixam a pele mais sensível ao sol.'],
-    ['💧 Skin care', 'Produto novo? Teste antes numa área pequena, como atrás da orelha, por 1 ou 2 dias.'],
-    ['🏋️ Treino', 'Sono é parte do treino: é dormindo que o músculo se recupera. Tente manter de 7 a 9 horas.'],
-    ['🏋️ Treino', 'Progressão aos poucos: quando completar todas as séries com folga, suba um pouco a carga.'],
-    ['🏋️ Treino', 'Beba água antes, durante e depois do treino, principalmente no calor.'],
-    ['🏋️ Treino', 'Execução vale mais que carga. Se a forma piorar no fim da série, diminua o peso.'],
-    ['🏋️ Treino', 'Um aquecimento de 5 a 10 minutos reduz o risco de lesão e melhora o rendimento.'],
+    ['💧 Cuidado', 'Protetor solar todo dia, mesmo nublado ou em casa perto da janela. Reaplique a cada 2 a 3 horas se ficar no sol.'],
+    ['💧 Cuidado', 'Aplique os produtos do mais leve para o mais denso: sérum antes do hidratante, e protetor solar por último de manhã.'],
+    ['💧 Cuidado', 'Ácidos e retinol costumam ir à noite, porque deixam a pele mais sensível ao sol.'],
+    ['💧 Cuidado', 'Produto novo? Teste antes numa área pequena, como atrás da orelha, por 1 ou 2 dias.'],
+    ['🏋️ Crescimento', 'Sono é parte do treino: é dormindo que o músculo se recupera. Tente manter de 7 a 9 horas.'],
+    ['🏋️ Crescimento', 'Progressão aos poucos: quando completar todas as séries com folga, suba um pouco a carga.'],
+    ['🏋️ Crescimento', 'Beba água antes, durante e depois do treino, principalmente no calor.'],
+    ['🏋️ Crescimento', 'Execução vale mais que carga. Se a forma piorar no fim da série, diminua o peso.'],
+    ['🏋️ Crescimento', 'Um aquecimento de 5 a 10 minutos reduz o risco de lesão e melhora o rendimento.'],
     ['📚 Conhecimento', 'Leu ou assistiu algo marcante? Salve a frase favorita, que ela pode aparecer aqui na tela inicial.'],
     ['📚 Conhecimento', 'Dez páginas por dia dão mais de 12 livros por ano.'],
     ['📚 Conhecimento', 'Dê nota logo depois de terminar, enquanto a impressão ainda está fresca.'],
@@ -168,7 +168,7 @@ function recordesHoje() {
   const prev = D.treino.historico.filter(x => x.data < today());
   return Object.entries(h.cargas || {}).filter(([id, c]) => { const ant = prev.filter(x => x.cargas && id in x.cargas).map(x => +x.cargas[id]); return ant.length && +c > Math.max(...ant); }).map(([id]) => id);
 }
-const REPOR = .15;
+const REPOR = .2;
 function lookDoDia(extra = D.closet.lookExtra || 0) {
   const R = D.closet.roupas; if (R.length < 2) return [];
   const rnd = seedRand('look:' + today() + ':' + extra);
@@ -196,7 +196,7 @@ function rRotina() {
   const am = produtosDe(dow, 'am'), pm = produtosDe(dow, 'pm');
   const lendo = D.conhecimento.itens.filter(x => x.status === 'andamento').slice(0, 3);
   const look = lookDoDia();
-  const repor = D.skin.produtos.filter(p => dropLevel(p) < REPOR);
+  const repor = D.skin.produtos.filter(p => dropLevel(p) <= REPOR);
   const fr = fraseDoDia();
   const fraseH = fr ? `<figure class="frase" id="frase"><blockquote>${esc(fr.f)}</blockquote><figcaption>— ${fr.it.tipo === 'livro' && fr.it.autor ? esc(fr.it.autor) + ', ' : ''}${esc(fr.it.titulo)}</figcaption></figure>` : '';
   const feitos = [c.treino, c.skinAM, c.skinPM].filter(Boolean).length;
@@ -213,7 +213,7 @@ function rRotina() {
 
   <div class="tile t-skin ${c.skinAM && c.skinPM ? 'done' : ''}" data-go="skin">
     <div class="tile-ic">${ic('droplet')}</div>
-    <div class="grow"><b>Skin care</b>
+    <div class="grow"><b>Cuidados com a pele</b>
       <div class="skin-line"><span>${ic('sun')} ${am.length ? am.map(p => esc(p.nome)).join(', ') : 'nada hoje'}</span>${box('skinAM', c.skinAM)}</div>
       <div class="skin-line"><span>${ic('moon')} ${pm.length ? pm.map(p => esc(p.nome)).join(', ') : 'nada hoje'}</span>${box('skinPM', c.skinPM)}</div>
       ${repor.length ? `<div class="repor">${ic('flask-conical')} Repor: ${repor.map(p => esc(p.nome)).join(', ')}</div>` : ''}
@@ -336,10 +336,14 @@ function barChart(entries) {
 }
 
 /* ===== SKIN CARE ===== */
+// Cor da gota muda a cada 20%: azul (cheia) → verde-água → verde (últimos 20%, com +)
+const DROP_CORES = ['#4cd38a', '#2ec9a6', '#2bbfc6', '#3aaee6', '#5a9dff'];
 function dropSVG(level) {
-  const lvl = Math.max(0, Math.min(1, level)); const col = lvl <= .2 ? '#ff6b7a' : lvl <= .5 ? '#ffb547' : '#5ab8ff'; const id = 'g' + uid();
-  return `<svg class="drop" viewBox="0 0 30 38"><defs><clipPath id="${id}"><path d="M15 2 C15 2 3 16 3 24 a12 12 0 0 0 24 0 C27 16 15 2 15 2Z"/></clipPath></defs>
-  <rect x="0" y="${38 - 36 * lvl}" width="30" height="38" fill="${col}" clip-path="url(#${id})"/><path d="M15 2 C15 2 3 16 3 24 a12 12 0 0 0 24 0 C27 16 15 2 15 2Z" fill="none" stroke="${col}" stroke-width="2"/></svg>`;
+  const lvl = Math.max(0, Math.min(1, level)); const faixa = Math.min(4, Math.floor(lvl * 5 - 1e-9)); const col = DROP_CORES[Math.max(0, faixa)]; const id = 'g' + uid();
+  const fim = lvl <= .2;
+  return `<svg class="drop" viewBox="0 0 38 38"><defs><clipPath id="${id}"><path d="M15 2 C15 2 3 16 3 24 a12 12 0 0 0 24 0 C27 16 15 2 15 2Z"/></clipPath></defs>
+  <rect x="0" y="${38 - 36 * lvl}" width="30" height="38" fill="${col}" clip-path="url(#${id})"/><path d="M15 2 C15 2 3 16 3 24 a12 12 0 0 0 24 0 C27 16 15 2 15 2Z" fill="none" stroke="${col}" stroke-width="2"/>
+  ${fim ? `<path d="M32 3v9M27.5 7.5h9" stroke="${col}" stroke-width="3" stroke-linecap="round"/>` : ''}</svg>`;
 }
 function nivelTxt(l) { return l <= .05 ? 'Vazio' : l <= .2 ? 'Quase vazio' : l <= .5 ? 'Meio cheio' : l <= .85 ? 'Quase cheio' : 'Cheio'; }
 function prodMini(p) { const l = dropLevel(p); return `<li>${dropSVG(l)}<div class="grow"><b>${esc(p.nome)}</b></div></li>`; }
@@ -364,7 +368,7 @@ function rSkin() {
     sv.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => toggleCheck(b.dataset.ck));
   } else {
     sv.innerHTML = `<button class="btn-acc" id="novo" style="width:100%;margin:8px 0">+ Adicionar produto</button>
-    <div class="card"><ul class="list">${D.skin.produtos.map(p => { const l = dropLevel(p); return `<li><span data-p="${p.id}" style="cursor:pointer" class="row grow">${dropSVG(l)}<span class="grow"><b>${esc(p.nome)}</b>${l < REPOR ? ' <span class="chip bad">Repor</span>' : ''}<div class="muted small">${resumoAgenda(p)}</div></span></span><button class="btn-sm" data-menos="${p.id}">−5%</button></li>`; }).join('') || '<li class="muted">Adicione seus produtos</li>'}</ul></div>
+    <div class="card"><ul class="list">${D.skin.produtos.map(p => { const l = dropLevel(p); return `<li><span data-p="${p.id}" style="cursor:pointer" class="row grow">${dropSVG(l)}<span class="grow"><b>${esc(p.nome)}</b>${l <= REPOR ? ' <span class="chip ok">Repor</span>' : ''}<div class="muted small">${resumoAgenda(p)}</div></span></span><button class="btn-sm" data-menos="${p.id}">−5%</button></li>`; }).join('') || '<li class="muted">Adicione seus produtos</li>'}</ul></div>
     <p class="muted small">Toque no produto para escolher os dias, os turnos e quanto ele gasta por uso. A cada check, a gota desce sozinha. O botão −5% serve para ajustes manuais.</p>`;
     sv.querySelector('#novo').onclick = () => editProduto(null);
     sv.querySelectorAll('[data-p]').forEach(li => li.onclick = () => editProduto(D.skin.produtos.find(p => p.id === li.dataset.p)));
@@ -464,7 +468,7 @@ function editItem(it) {
     ${it.status === 'andamento' ? `<label>Onde parei</label><input id="pr" value="${esc(it.progresso)}" placeholder="${it.tipo === 'livro' ? 'Pág. 120' : it.tipo === 'serie' ? 'T2 E5' : '1h10min'}">` : ''}
     ${it.status !== 'quero' ? `<label>Minha nota</label><div class="star-pick">${[1, 2, 3, 4, 5].map(n => `<button data-n="${n}" class="${it.nota >= n ? 'on' : ''}">★</button>`).join('')}</div>` : ''}
     <label>Comentário</label><textarea id="co" placeholder="O que achei…">${esc(it.comentario)}</textarea>
-    <label>Frases favoritas <span class="muted small">(uma delas aparece na Rotina)</span></label>
+    <label>Frases favoritas <span class="muted small">(uma delas aparece no Cotidiano)</span></label>
     ${it.frases.map((f, k) => `<div class="frase-ed"><i>${esc(f)}</i><button class="btn-sm btn-del" data-fx="${k}">${ic('x')}</button></div>`).join('')}
     <div class="row" style="margin-bottom:12px"><textarea id="nf" placeholder="Escreva um trecho ou fala marcante…" style="min-height:52px;margin:0"></textarea><button id="addF">+</button></div>
     <button class="btn-acc" id="ok" style="width:100%">Salvar</button>${novo ? '' : '<button class="btn-del" id="del" style="width:100%;margin-top:8px">Apagar</button>'}`;
@@ -575,7 +579,7 @@ function editRoupa(r) {
 }
 
 /* ===== Menu: backup ===== */
-$('#menuBtn').onclick = () => openSheet(`<h2>Ajustes <span class="chip">versão 9</span></h2><label>Aparência</label><div class="theme-row"><button data-th="dark" class="${tema() === 'dark' ? 'on' : ''}">${ic('moon')} Escuro</button><button data-th="light" class="${tema() === 'light' ? 'on' : ''}">${ic('sun')} Claro</button></div><h2 style="font-size:17px">Backup</h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
+$('#menuBtn').onclick = () => openSheet(`<h2>Ajustes <span class="chip">versão 1.0</span></h2><label>Aparência</label><div class="theme-row"><button data-th="dark" class="${tema() === 'dark' ? 'on' : ''}">${ic('moon')} Escuro</button><button data-th="light" class="${tema() === 'light' ? 'on' : ''}">${ic('sun')} Claro</button></div><h2 style="font-size:17px">Backup</h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
 <button class="btn-acc" id="exp" style="width:100%;margin-bottom:8px">${ic('download')} Exportar backup</button>
 <label class="btn" style="display:block;text-align:center;color:var(--text);font-size:15px">${ic('upload')} Restaurar backup<input type="file" accept="application/json,.json" id="imp" style="display:none"></label>`, s => {
   s.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { localStorage.setItem('zozo-tema', b.dataset.th); aplicarTema(); s.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b)); render(); });
