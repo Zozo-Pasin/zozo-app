@@ -112,3 +112,15 @@ hr{border:0;border-top:1px solid #2a2d3c;margin:14px 0}
 .seg-dias .dot{display:block;width:5px;height:5px;border-radius:50%;background:var(--acc);margin:2px auto 0}
 #menuBtn .ic{width:24px;height:24px}
 .tip b .ic{color:#aab4ff}
+/* v5 */
+.frase{margin:14px 4px 16px;padding:2px 0;cursor:pointer}
+.frase blockquote{margin:0;font-style:italic;font-size:17px;line-height:1.5;color:#d9dcea}
+.frase figcaption{text-align:right;color:#6d7186;font-size:13px;margin-top:6px}
+.repor{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--bad)}
+.chip.rec{background:rgba(255,181,71,.18);color:var(--warn);display:inline-flex;align-items:center;gap:3px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:8px 0}
+.stats div{background:var(--card);border-radius:14px;padding:10px 6px;text-align:center}
+.stats b{display:block;font-size:22px}
+.stats span{font-size:11px;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:3px}
+.frase-ed{display:flex;align-items:center;gap:8px;background:#14151d;border-radius:10px;padding:8px 10px;margin:4px 0;font-size:14px}
+.frase-ed i{flex:1}
