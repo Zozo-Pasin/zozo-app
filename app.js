@@ -35,9 +35,16 @@ function migrar() {
   D.treino.dias.forEach(d => d.exercicios.forEach(e => { e.notas = e.notas || []; }));
   D.rotina.itens = D.rotina.itens.map(t => ({ '💧 Acordar e beber água': 'Acordar e beber água', '📖 Leitura': 'Leitura' })[t] || t);
   D.conhecimento.itens.forEach(i => { i.frases = i.frases || []; if (i.status === 'concluido' && !i.concluidoEm) i.concluidoEm = i.atualizado || today(); });
-  D.versao = 5; save();
+  D.closet.roupas.forEach(r => {
+    if (!r.parte) r.parte = parteDeCat(r.categoria);
+    if (r.categoria === 'Calçado') r.categoria = 'Tênis'; if (r.categoria === 'Acessório') r.categoria = 'Outro';
+    if (r.nota == null) r.nota = r.qualidade || 0;
+    r.estilos = r.estilos || []; r.motivos = r.motivos || []; r.descricao = r.descricao || ''; r.caimento = r.caimento || '';
+    if (r.cor && !COR[r.cor]) { const k = lerDescricao(r.cor).cor; if (!k) r.descricao = (r.descricao + ' cor: ' + r.cor).trim(); r.cor = k || ''; }
+  });
+  D.closet.looks.forEach(l => { if (!l.slots) { l.slots = {}; l.roupas.forEach(id => { const r = D.closet.roupas.find(x => x.id === id); if (r && !l.slots[r.parte]) l.slots[r.parte] = id; }); } });
+  D.versao = 6; save();
 }
-migrar();
 
 /* Fotos em IndexedDB */
 const idb = new Promise((res, rej) => {
@@ -84,7 +91,7 @@ function usoInfo(r) { const ult = r.usos.length ? r.usos[r.usos.length - 1] : nu
 function motivosDoacao(r) {
   const m = []; const u = usoInfo(r);
   if (u.desde >= 60) m.push(`sem uso há ${u.desde} dias`);
-  if (r.qualidade && r.qualidade <= 2) m.push('qualidade baixa');
+  if (r.nota && r.nota <= 2) m.push('nota ' + fmtNota(r.nota) + (r.motivos?.length ? ' (' + r.motivos.map(x => x === 'Outros' && r.motivoOutro ? r.motivoOutro : x).join(', ').toLowerCase() + ')' : ''));
   if (r.naoCombina) m.push('não combina com o resto');
   return m;
 }
@@ -169,22 +176,6 @@ function recordesHoje() {
   return Object.entries(h.cargas || {}).filter(([id, c]) => { const ant = prev.filter(x => x.cargas && id in x.cargas).map(x => +x.cargas[id]); return ant.length && +c > Math.max(...ant); }).map(([id]) => id);
 }
 const REPOR = .2;
-function lookDoDia(extra = D.closet.lookExtra || 0) {
-  const R = D.closet.roupas; if (R.length < 2) return [];
-  const rnd = seedRand('look:' + today() + ':' + extra);
-  const grupos = [['Camiseta', 'Camisa', 'Blusa/Moletom'], ['Calça', 'Bermuda/Short'], ['Calçado']];
-  const out = [];
-  for (const g of grupos) {
-    const l = R.filter(x => g.includes(x.categoria) && !x.naoCombina);
-    if (!l.length) continue;
-    // peças menos usadas têm mais chance
-    const pesos = l.map(x => 1 / (1 + usoInfo(x).em90)); const tot = pesos.reduce((a, b) => a + b, 0);
-    let v = rnd() * tot; let pick = l[l.length - 1];
-    for (let i = 0; i < l.length; i++) { v -= pesos[i]; if (v <= 0) { pick = l[i]; break; } }
-    out.push(pick);
-  }
-  return out;
-}
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const dowHoje = () => new Date().getDay();
 function goTo(t, subv) { if (subv) Object.assign(sub, subv); document.querySelector(`.tabbar [data-tab=${t}]`).click(); }
@@ -487,29 +478,165 @@ function editItem(it) {
 }
 
 /* ===== CLOSET ===== */
-const cats = ['Camiseta', 'Camisa', 'Blusa/Moletom', 'Jaqueta', 'Calça', 'Bermuda/Short', 'Calçado', 'Acessório', 'Outro'];
-let lookSel = [];
+const PARTES = [
+  ['superior', 'Parte de cima', ['Camiseta', 'Camisa', 'Polo', 'Regata', 'Blusa/Moletom', 'Outro']],
+  ['inferior', 'Parte de baixo', ['Calça', 'Bermuda/Short', 'Outro']],
+  ['sobreposicao', 'Sobreposição', ['Jaqueta', 'Casaco', 'Moletom aberto', 'Camisa aberta', 'Cardigã', 'Colete', 'Outro']],
+  ['calcado', 'Calçado', ['Tênis', 'Sapato', 'Bota', 'Chinelo/Sandália', 'Outro']],
+  ['acessorio', 'Acessório', ['Boné', 'Relógio', 'Óculos', 'Cinto', 'Bolsa/Mochila', 'Corrente', 'Outro']]
+];
+const PARTE_NOME = Object.fromEntries(PARTES.map(p => [p[0], p[1]]));
+const PARTE_CURTA = { superior: 'Cima', inferior: 'Baixo', sobreposicao: 'Sobreposição', calcado: 'Calçados', acessorio: 'Acessórios' };
+const parteDeCat = c => ({ Jaqueta: 'sobreposicao', 'Calça': 'inferior', 'Bermuda/Short': 'inferior', 'Calçado': 'calcado', 'Acessório': 'acessorio' })[c] || 'superior';
+// [chave, nome, cor, família]  família 'n' = neutro (combina com quase tudo)
+const CORES = [
+  ['preto', 'Preto', '#111318', 'n'], ['branco', 'Branco', '#f7f7f5', 'n'], ['cinza', 'Cinza', '#8b9099', 'n'], ['offwhite', 'Off-white', '#ece4d3', 'n'],
+  ['bege', 'Bege', '#cdb28c', 'n'], ['marrom', 'Marrom', '#74492b', 'n'], ['marinho', 'Azul-marinho', '#1d2b4f', 'n'], ['jeans', 'Jeans', '#4b6d9e', 'n'],
+  ['oliva', 'Verde-oliva', '#66733a', 'n'], ['azul', 'Azul', '#2f7de1', 'azul'], ['verde', 'Verde', '#2e9e5b', 'verde'], ['vermelho', 'Vermelho', '#d23a3a', 'vermelho'],
+  ['vinho', 'Vinho', '#6e1f33', 'vermelho'], ['rosa', 'Rosa', '#ef8fb5', 'rosa'], ['roxo', 'Roxo', '#7b4bc4', 'roxo'], ['amarelo', 'Amarelo', '#f2c230', 'amarelo'],
+  ['laranja', 'Laranja', '#f07a2a', 'laranja'], ['estampa', 'Estampada', 'conic-gradient(#f07a2a 0 25%,#2f7de1 0 50%,#f7f7f5 0 75%,#2e9e5b 0)', 'estampa']
+];
+const COR = Object.fromEntries(CORES.map(c => [c[0], { nome: c[1], hex: c[2], fam: c[3] }]));
+const CAIMENTOS = [['justo', 'Justo'], ['regular', 'Regular'], ['largo', 'Largo / oversized']];
+const ESTILOS = [['basico', 'Básico'], ['casual', 'Casual'], ['social', 'Social'], ['esportivo', 'Esportivo'], ['streetwear', 'Streetwear']];
+const ESTILO_NOME = Object.fromEntries(ESTILOS);
+const MOTIVOS = ['Qualidade', 'Tecido', 'Tamanho', 'Caimento', 'Conforto', 'Estilo', 'Cor', 'Odor', 'Durabilidade', 'Versatilidade', 'Preço', 'Outros'];
+
+/* Lê a descrição e tira cor, caimento e estilo */
+const semAcento = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const DIC_COR = [['azul marinho', 'marinho'], ['marinho', 'marinho'], ['verde oliva', 'oliva'], ['verde militar', 'oliva'], ['oliva', 'oliva'], ['off white', 'offwhite'], ['offwhite', 'offwhite'], ['creme', 'offwhite'], ['gelo', 'offwhite'],
+  ['estampad', 'estampa'], ['listrad', 'estampa'], ['xadrez', 'estampa'], ['floral', 'estampa'], ['camuflad', 'estampa'], ['tie dye', 'estampa'],
+  ['jeans', 'jeans'], ['denim', 'jeans'], ['pret', 'preto'], ['black', 'preto'], ['branc', 'branco'], ['white', 'branco'], ['cinza', 'cinza'], ['grafite', 'cinza'], ['mescla', 'cinza'],
+  ['bege', 'bege'], ['areia', 'bege'], ['caqui', 'bege'], ['khaki', 'bege'], ['nude', 'bege'], ['marrom', 'marrom'], ['caramelo', 'marrom'], ['chocolate', 'marrom'], ['cafe', 'marrom'],
+  ['vinho', 'vinho'], ['bordo', 'vinho'], ['vermelh', 'vermelho'], ['rosa', 'rosa'], ['roxo', 'roxo'], ['roxa', 'roxo'], ['lilas', 'roxo'], ['amarel', 'amarelo'], ['mostarda', 'amarelo'],
+  ['laranja', 'laranja'], ['terracota', 'laranja'], ['azul', 'azul'], ['verde', 'verde']];
+const DIC_CAI = [['oversized', 'largo'], ['oversize', 'largo'], ['larg', 'largo'], ['folgad', 'largo'], ['baggy', 'largo'], ['wide', 'largo'], ['pantalona', 'largo'], ['boxy', 'largo'],
+  ['slim', 'justo'], ['skinny', 'justo'], ['just', 'justo'], ['ajustad', 'justo'], ['colad', 'justo'], ['regular', 'regular'], ['reta', 'regular'], ['tradicional', 'regular']];
+const DIC_EST = [['social', 'social'], ['alfaiataria', 'social'], ['formal', 'social'], ['blazer', 'social'], ['esport', 'esportivo'], ['dry fit', 'esportivo'], ['academia', 'esportivo'], ['treino', 'esportivo'], ['corrida', 'esportivo'],
+  ['street', 'streetwear'], ['skate', 'streetwear'], ['basic', 'basico'], ['lis', 'basico'], ['casual', 'casual'], ['dia a dia', 'casual']];
+function lerDescricao(txt) {
+  const t = ' ' + semAcento(txt).replace(/[^a-z0-9 ]/g, ' ') + ' ';
+  const achar = dic => { let best = null, pos = Infinity; for (const [k, v] of dic) { const i = t.indexOf(' ' + k); if (i >= 0 && i < pos) { pos = i; best = v; } } return best; };
+  const estilos = [...new Set(DIC_EST.filter(([k]) => t.includes(' ' + k)).map(x => x[1]))];
+  return { cor: achar(DIC_COR), caimento: achar(DIC_CAI), estilos };
+}
+// atributos usados no cálculo: o que você marcou, ou o que o app entendeu da descrição
+function attr(r) {
+  const d = lerDescricao((r.descricao || '') + ' ' + (r.nome || ''));
+  return { cor: r.cor || d.cor, caimento: r.caimento || d.caimento, estilos: r.estilos?.length ? r.estilos : d.estilos };
+}
+
+/* Chance de o look ficar bom, por princípios básicos de moda */
+const PAR_CORES = { 'azul|laranja': [6, 'Azul e laranja são complementares'], 'azul|verde': [5, 'Azul e verde são cores vizinhas e harmonizam'], 'azul|roxo': [5, 'Azul e roxo são cores vizinhas'],
+  'azul|rosa': [4, 'Azul com rosa fica leve e equilibrado'], 'amarelo|azul': [4, 'Azul e amarelo fazem um contraste alegre'], 'amarelo|roxo': [2, 'Roxo e amarelo são complementares, mas chamativos'],
+  'verde|vermelho': [-8, 'Vermelho com verde costuma brigar (lembra Natal)'], 'rosa|vermelho': [-6, 'Vermelho e rosa disputam atenção'], 'laranja|rosa': [-6, 'Laranja e rosa disputam atenção'],
+  'laranja|vermelho': [-4, 'Vermelho e laranja juntos pesam'], 'laranja|roxo': [-6, 'Roxo e laranja costumam brigar'], 'roxo|verde': [-4, 'Verde e roxo juntos são difíceis'] };
+function lookScore(L, parcial = false) {
+  const pecas = Object.values(L).filter(Boolean); const pros = [], cons = []; const falta = [];
+  if (!L.superior) falta.push('parte de cima'); if (!L.inferior) falta.push('parte de baixo');
+  if (falta.length && !parcial) return { score: null, pros, cons, falta };
+  if (!Object.values(L).some(Boolean)) return { score: null, pros, cons, falta };
+  let s = 62; const A = Object.fromEntries(Object.entries(L).filter(([, r]) => r).map(([k, r]) => [k, attr(r)]));
+  const add = (v, txt) => { s += v; (v >= 0 ? pros : cons).push(txt); };
+  // cores
+  const cores = Object.entries(A).filter(([k]) => k !== 'acessorio').map(([, a]) => a.cor).filter(Boolean);
+  const fortes = [...new Set(cores.filter(c => COR[c] && COR[c].fam !== 'n' && COR[c].fam !== 'estampa').map(c => COR[c].fam))];
+  const estampas = cores.filter(c => c === 'estampa').length;
+  if (cores.length >= 2) {
+    if (!fortes.length) {
+      add(12, 'Só cores neutras: combinação segura');
+      if (cores.includes('preto') && (cores.includes('branco') || cores.includes('offwhite'))) add(5, 'Preto com branco é um clássico');
+      else if (new Set(cores).size === 1 && cores[0] === 'preto') add(4, 'Look todo preto: monocromático e elegante');
+    } else if (fortes.length === 1) {
+      const n = cores.filter(c => COR[c]?.fam === fortes[0]).length;
+      if (n >= 2 && cores.length > n) add(10, 'Tom sobre tom com neutros');
+      else add(14, 'Uma cor de destaque com neutros: equilíbrio ideal');
+    } else if (fortes.length === 2) {
+      const [v, txt] = PAR_CORES[[...fortes].sort().join('|')] || [-3, 'Duas cores fortes: equilibre com peças neutras'];
+      add(v, txt);
+    } else add(-18, `Cores fortes demais juntas (${fortes.length}). Troque alguma por uma neutra`);
+    if (estampas === 1) add(3, 'Uma estampa com o resto liso');
+    if (estampas >= 2) add(-15, 'Duas estampas competem entre si');
+    const jeansCima = [A.superior, A.sobreposicao].some(a => a?.cor === 'jeans');
+    if (jeansCima && A.inferior?.cor === 'jeans') add(-4, 'Jeans com jeans só funciona com tons bem diferentes');
+    if (A.calcado && ['preto', 'branco', 'offwhite'].includes(A.calcado.cor)) add(3, 'Calçado neutro combina com tudo');
+  }
+  // caimento
+  const cs = A.superior?.caimento, ci = A.inferior?.caimento; const street = pecas.some(r => attr(r).estilos.includes('streetwear'));
+  if (cs && ci) {
+    if ((cs === 'justo' && ci === 'largo') || (cs === 'largo' && ci === 'justo')) add(12, 'Peça justa com peça larga: equilíbrio de volumes');
+    else if (cs === 'largo' && ci === 'largo') street ? add(3, 'Oversized total, típico do streetwear') : add(-6, 'Tudo largo pode deixar a silhueta pesada');
+    else if (cs === 'justo' && ci === 'justo') add(-5, 'Tudo justo pode marcar demais');
+    else add(6, 'Caimentos que conversam bem');
+  }
+  if (A.sobreposicao?.caimento && cs) {
+    if (A.sobreposicao.caimento === 'justo' && cs === 'largo') add(-6, 'Sobreposição justa por cima de peça larga embola');
+    else if (A.sobreposicao.caimento !== 'justo' || cs === 'justo') add(3, 'Camadas no caimento certo');
+  }
+  // estilo
+  const comEst = pecas.map(r => attr(r).estilos).filter(e => e.length);
+  if (comEst.length >= 2) {
+    const tem = e => x => e.includes(x);
+    const conflito = comEst.some(a => comEst.some(b => a.includes('social') && !a.includes('esportivo') && b.includes('esportivo') && !b.includes('social') && !b.includes('basico')));
+    const comuns = ESTILOS.map(e => e[0]).filter(e => e !== 'basico' && comEst.every(x => x.includes(e) || x.includes('basico')));
+    if (conflito) add(-14, 'Peça social com peça esportiva não combina');
+    else if (comuns.length) add(9, `Todas as peças conversam no estilo ${ESTILO_NOME[comuns[0]].toLowerCase()}`);
+    else if (comEst.every(x => x.includes('basico'))) add(6, 'Peças básicas: fácil de acertar');
+    else add(-3, 'Estilos diferentes: veja se conversam');
+  }
+  // notas das peças
+  const notas = pecas.map(r => r.nota).filter(n => n > 0);
+  if (notas.length) { const m = notas.reduce((a, b) => a + b, 0) / notas.length; if (m >= 4.25) add(4, 'Peças que você avaliou bem'); else if (m <= 2.5) add(-6, 'Peças com nota baixa puxam o look para baixo'); }
+  if (!L.calcado) falta.push('calçado');
+  const semInfo = pecas.filter(r => { const a = attr(r); return !a.cor || (['superior', 'inferior'].includes(r.parte) && !a.caimento); }).length;
+  return { score: Math.max(8, Math.min(97, Math.round(s))), pros, cons, falta, semInfo };
+}
+const rotuloScore = s => s >= 82 ? 'Combina muito' : s >= 68 ? 'Boa combinação' : s >= 52 ? 'Pode funcionar' : 'Arriscado';
+const corScore = s => s >= 68 ? 'var(--ok)' : s >= 52 ? 'var(--warn)' : 'var(--bad)';
+
+function lookDoDia(extra = D.closet.lookExtra || 0) {
+  const R = D.closet.roupas.filter(x => !x.naoCombina);
+  const por = p => R.filter(x => x.parte === p);
+  if (!por('superior').length || !por('inferior').length) return [];
+  const rnd = seedRand('look:' + today() + ':' + extra);
+  // peças menos usadas têm mais chance
+  const sortear = l => { if (!l.length) return null; const pesos = l.map(x => 1 / (1 + usoInfo(x).em90)); let v = rnd() * pesos.reduce((a, b) => a + b, 0); for (let i = 0; i < l.length; i++) { v -= pesos[i]; if (v <= 0) return l[i]; } return l[l.length - 1]; };
+  let best = null, bs = -1;
+  for (let i = 0; i < 40; i++) {
+    const L = { superior: sortear(por('superior')), inferior: sortear(por('inferior')), calcado: sortear(por('calcado')) };
+    const sc = lookScore(L).score + rnd() * 12; if (sc > bs) { bs = sc; best = L; }
+  }
+  return [best.superior, best.inferior, best.calcado].filter(Boolean);
+}
+
+function estrelas(n) { return `<span class="stx">${[1, 2, 3, 4, 5].map(i => `<span class="st">${ic('star')}<span class="st-fill" style="width:${n >= i ? 100 : n >= i - .5 ? 50 : 0}%">${ic('star')}</span></span>`).join('')}</span>`; }
+const fmtNota = n => String(n).replace('.', ',');
+const corDot = c => c && COR[c] ? `<span class="dot" style="background:${COR[c].hex}"></span>` : '';
+const fotoOuPh = async r => { const u = await fotoURL(r.fotoId); return u ? `<img src="${u}" alt="">` : `<div class="ph">${ic(r.parte === 'calcado' ? 'footprints' : r.parte === 'sobreposicao' ? 'layers' : 'shirt')}</div>`; };
+
+let lookMont = {}; let slotAtivo = 'superior';
 async function clothCard(r, extra = '') {
-  const u = await fotoURL(r.fotoId);
-  return `<div class="cloth ${lookSel.includes(r.id) && sub.closet === 'looks' ? 'sel' : ''}" data-r="${r.id}">${u ? `<img src="${u}" alt="">` : `<div class="ph">${ic('shirt')}</div>`}<div class="nm">${esc(r.nome)}</div>${extra}</div>`;
+  const a = attr(r);
+  const meta = [corDot(a.cor), a.caimento ? CAIMENTOS.find(c => c[0] === a.caimento)[1].split(' ')[0] : ''].filter(Boolean).join(' ');
+  return `<div class="cloth" data-r="${r.id}">${await fotoOuPh(r)}${r.usos.includes(today()) ? '<span class="chip ok badge">hoje</span>' : ''}<div class="info"><div class="nm">${esc(r.nome)}</div><div class="meta">${meta}<span class="grow"></span>${r.nota ? estrelas(r.nota) : ''}</div>${extra}</div></div>`;
 }
 async function rCloset() {
   const s = sub.closet; const R = D.closet.roupas;
-  view.innerHTML = seg('closet', [['pecas', 'Peças'], ['uso', 'Uso'], ['looks', 'Testar looks'], ['doar', 'Doar']]) + '<div id="cv"></div>';
+  view.innerHTML = seg('closet', [['pecas', 'Peças'], ['looks', 'Montar look'], ['uso', 'Uso'], ['doar', 'Doar']]) + '<div id="cv"></div>';
   const cv = $('#cv');
   if (s === 'pecas') {
-    const byCat = cats.map(c => [c, R.filter(r => r.categoria === c)]).filter(x => x[1].length);
-    let html = '';
-    const look = lookDoDia();
-    if (look.length >= 2) html += `<div class="card"><h2>Look do dia <span class="muted small">peças pouco usadas</span></h2><div class="look">${(await Promise.all(look.map(async r => { const u = await fotoURL(r.fotoId); return u ? `<img src="${u}">` : `<div class="ph">${ic('shirt')}</div>`; }))).join('')}</div><div class="muted small">${look.map(x => esc(x.nome)).join(' + ')}</div><div class="row" style="margin-top:10px;gap:8px"><button class="btn-acc" id="lookUsei" style="flex:1">${ic('check')} Usei hoje</button><button id="lookOutro" style="flex:1">${ic('refresh-cw')} Sortear outro</button></div></div>`;
-    html += `<button class="btn-acc" id="novo" style="width:100%;margin:8px 0">+ Adicionar peça</button>`;
-    if (!R.length) html += '<div class="empty">Adicione suas roupas com foto. Toque em uma peça para editar ou marcar "usei hoje".</div>';
-    for (const [c, l] of byCat) html += `<h3>${c} <span class="muted small">(${l.length})</span></h3><div class="grid">${(await Promise.all(l.map(r => clothCard(r, r.usos.includes(today()) ? '<span class="chip ok badge">hoje</span>' : '')))).join('')}</div>`;
+    const f = sub.closetFiltro || 'todas';
+    const conta = p => R.filter(r => r.parte === p).length;
+    let html = `<div class="fchips">${[['todas', 'Todas', R.length], ...PARTES.map(p => [p[0], PARTE_CURTA[p[0]], conta(p[0])])].map(([v, l, n]) => `<button data-f="${v}" class="${f === v ? 'on' : ''}">${l} <span>${n}</span></button>`).join('')}</div>`;
+    const grupos = (f === 'todas' ? PARTES.map(p => p[0]) : [f]).map(p => [p, R.filter(r => r.parte === p).sort((a, b) => a.nome.localeCompare(b.nome))]);
+    const addCard = `<div class="cloth add" id="novo">${ic('plus')}<span>Nova peça</span></div>`;
+    if (!R.length) html += `<div class="grid2">${addCard}</div><div class="empty">Adicione suas roupas com foto e uma descrição curta. O app usa isso para montar e avaliar looks.</div>`;
+    else if (f !== 'todas') html += `<div class="grid2">${addCard}${(await Promise.all(grupos[0][1].map(r => clothCard(r)))).join('')}</div>`;
+    else { let first = true; for (const [p, l] of grupos) { if (!l.length) continue; html += `<h3 class="gh">${PARTE_NOME[p]} <span>${l.length}</span></h3><div class="grid2">${first ? addCard : ''}${(await Promise.all(l.map(r => clothCard(r)))).join('')}</div>`; first = false; } }
     cv.innerHTML = html;
-    cv.querySelector('#novo').onclick = () => editRoupa(null);
+    cv.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { sub.closetFiltro = b.dataset.f; rCloset(); });
+    cv.querySelector('#novo').onclick = () => editRoupa(null, f !== 'todas' ? f : null);
     cv.querySelectorAll('[data-r]').forEach(el => el.onclick = () => editRoupa(R.find(r => r.id === el.dataset.r)));
-    const lu = cv.querySelector('#lookUsei'); if (lu) lu.onclick = () => { marcarUso(look.map(x => x.id)); rCloset(); };
-    const lo = cv.querySelector('#lookOutro'); if (lo) lo.onclick = () => { D.closet.lookExtra = (D.closet.lookExtra || 0) + 1; save(); rCloset(); };
   }
   if (s === 'uso') {
     const tot = R.length; const usadas = R.filter(r => usoInfo(r).em90 > 0).length;
@@ -518,68 +645,142 @@ async function rCloset() {
     <div class="card"><h2>Mais e menos usadas</h2><ul class="list">${ord.map(r => { const u = usoInfo(r); return `<li data-r="${r.id}"><span class="grow">${esc(r.nome)}<div class="muted small">${u.ult ? 'último uso ' + fmtDate(u.ult) : 'nunca marcada'}</div></span><span class="chip ${u.desde >= 60 ? 'bad' : u.desde >= 30 ? 'warn' : 'ok'}">${u.em90}x</span></li>`; }).join('') || '<li class="muted">Sem peças</li>'}</ul></div>`;
     cv.querySelectorAll('[data-r]').forEach(el => el.onclick = () => editRoupa(R.find(r => r.id === el.dataset.r)));
   }
-  if (s === 'looks') {
-    const sel = lookSel.map(id => R.find(r => r.id === id)).filter(Boolean);
-    let html = `<div class="card"><h2>Montando look <span class="muted small">${sel.length} peça(s)</span></h2>`;
-    html += sel.length ? `<div class="look">${(await Promise.all(sel.map(async r => { const u = await fotoURL(r.fotoId); return u ? `<img src="${u}">` : `<div class="ph">${ic('shirt')}</div>`; }))).join('')}</div>${lookCheck(sel)}<div class="row" style="margin-top:10px"><button class="btn-acc" id="salvarLook" style="flex:1">Salvar look</button><button id="usarLook" style="flex:1">Usei hoje</button><button id="limpar">Limpar</button></div>` : '<p class="muted small">Toque nas peças abaixo para combinar.</p>';
-    html += `</div><div class="grid">${(await Promise.all(R.map(r => clothCard(r)))).join('')}</div>`;
-    if (D.closet.looks.length) {
-      html += '<h3>Looks salvos</h3>';
-      for (const l of [...D.closet.looks].reverse()) { const ps = l.roupas.map(id => R.find(r => r.id === id)).filter(Boolean); html += `<div class="card"><div class="row between"><b>${esc(l.nome)}</b><span class="row"><button class="btn-sm" data-ul="${l.id}">Usei hoje</button><button class="btn-sm btn-del" data-dl="${l.id}">${ic('x')}</button></span></div><div class="look">${(await Promise.all(ps.map(async r => { const u = await fotoURL(r.fotoId); return u ? `<img src="${u}">` : `<div class="ph">${ic('shirt')}</div>`; }))).join('')}</div></div>`; }
-    }
-    cv.innerHTML = html;
-    cv.querySelectorAll('[data-r]').forEach(el => el.onclick = () => { const id = el.dataset.r; lookSel = lookSel.includes(id) ? lookSel.filter(x => x !== id) : [...lookSel, id]; rCloset(); });
-    const sl = cv.querySelector('#salvarLook'); if (sl) sl.onclick = () => { const nome = prompt('Nome do look', 'Look ' + (D.closet.looks.length + 1)); if (nome !== null) { D.closet.looks.push({ id: uid(), nome: nome || 'Look', roupas: [...lookSel] }); lookSel = []; save(); rCloset(); } };
-    const ul = cv.querySelector('#usarLook'); if (ul) ul.onclick = () => { marcarUso(lookSel); lookSel = []; rCloset(); };
-    const lp = cv.querySelector('#limpar'); if (lp) lp.onclick = () => { lookSel = []; rCloset(); };
-    cv.querySelectorAll('[data-ul]').forEach(b => b.onclick = () => { marcarUso(D.closet.looks.find(l => l.id === b.dataset.ul).roupas); alert('Marcado como usado hoje!'); });
-    cv.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { if (confirm('Apagar look?')) { D.closet.looks = D.closet.looks.filter(l => l.id !== b.dataset.dl); save(); rCloset(); } });
-  }
+  if (s === 'looks') await rMontar(cv);
   if (s === 'doar') {
     const l = R.map(r => [r, motivosDoacao(r)]).filter(x => x[1].length);
-    cv.innerHTML = `<p class="muted small">Sugestões por desuso (60+ dias), qualidade baixa (nota 1 ou 2) ou por você ter marcado que não combina com o resto.</p>` +
-      (l.length ? `<div class="grid">${(await Promise.all(l.map(([r, m]) => clothCard(r, `<div class="chips" style="padding:0 6px 8px">${m.map(x => `<span class="chip bad">${x}</span>`).join('')}</div>`)))).join('')}</div>` : '<div class="empty">Nenhuma sugestão de doação agora</div>');
+    cv.innerHTML = `<p class="muted small">Sugestões por desuso (60+ dias), nota baixa (2 estrelas ou menos) ou por você ter marcado que não combina com o resto.</p>` +
+      (l.length ? `<div class="grid2">${(await Promise.all(l.map(([r, m]) => clothCard(r, `<div class="chips" style="margin-top:6px">${m.map(x => `<span class="chip bad">${x}</span>`).join('')}</div>`)))).join('')}</div>` : '<div class="empty">Nenhuma sugestão de doação agora</div>');
     cv.querySelectorAll('[data-r]').forEach(el => el.onclick = () => editRoupa(R.find(r => r.id === el.dataset.r)));
   }
 }
-function lookCheck(sel) {
-  const cs = sel.map(r => r.categoria); const avisos = [];
-  const tops = cs.filter(c => ['Camiseta', 'Camisa', 'Blusa/Moletom'].includes(c)).length;
-  const bottoms = cs.filter(c => ['Calça', 'Bermuda/Short'].includes(c)).length;
-  if (!tops) avisos.push('falta uma parte de cima'); if (!bottoms) avisos.push('falta uma parte de baixo'); if (!cs.includes('Calçado')) avisos.push('falta o calçado');
-  if (bottoms > 1) avisos.push('duas partes de baixo');
-  const cores = sel.map(r => (r.cor || '').toLowerCase()).filter(Boolean); const neutras = ['preto', 'branco', 'cinza', 'bege', 'marinho', 'azul marinho', 'jeans', 'off white', 'marrom'];
-  const fortes = [...new Set(cores.filter(c => !neutras.includes(c)))];
-  if (fortes.length > 2) avisos.push(`muitas cores fortes juntas (${fortes.join(', ')}). Tente equilibrar com peças neutras`);
-  return `<p class="small" style="margin:8px 0 0">${avisos.length ? ic('lightbulb') + ' ' + avisos.join(' · ') : ic('check') + ' Look completo e equilibrado'}</p>`;
+const SLOTS = [['sobreposicao', 'Sobreposição'], ['superior', 'Parte de cima'], ['inferior', 'Parte de baixo'], ['calcado', 'Calçado'], ['acessorio', 'Acessório']];
+const pegar = id => D.closet.roupas.find(r => r.id === id);
+const montado = () => Object.fromEntries(SLOTS.map(([k]) => [k, lookMont[k] ? pegar(lookMont[k]) : null]));
+function completarLook() {
+  for (const k of ['superior', 'inferior', 'calcado']) {
+    if (lookMont[k]) continue;
+    const ops = D.closet.roupas.filter(r => r.parte === k && !r.naoCombina); if (!ops.length) continue;
+    const base = montado();
+    const nota = r => lookScore({ ...base, [k]: r }, true).score + Math.random() * 8;
+    lookMont[k] = ops.map(r => [r, nota(r)]).sort((a, b) => b[1] - a[1])[0][0].id;
+  }
+}
+async function slotHTML(k, nome) {
+  const r = lookMont[k] && pegar(lookMont[k]);
+  const cls = `slot s-${k} ${slotAtivo === k ? 'on' : ''} ${r ? 'cheio' : ''}`;
+  return `<div class="${cls}" data-slot="${k}">${r ? await fotoOuPh(r) + `<span class="sl-nm">${esc(r.nome)}</span>` : `<div class="sl-vazio">${ic('plus')}<span>${nome}</span></div>`}</div>`;
+}
+async function rMontar(cv) {
+  const R = D.closet.roupas;
+  if (!R.length) { cv.innerHTML = '<div class="empty">Adicione peças na aba Peças para montar looks.</div>'; return; }
+  Object.keys(lookMont).forEach(k => { if (lookMont[k] && !pegar(lookMont[k])) delete lookMont[k]; });
+  const L = montado(); const res = lookScore(L); const vazio = !Object.values(lookMont).some(Boolean);
+  let html = '';
+  const ldd = lookDoDia();
+  if (vazio && ldd.length >= 2) html += `<div class="card sug"><div class="row between"><div><b>Sugestão do dia</b><div class="muted small">${ldd.map(x => esc(x.nome)).join(' + ')}</div></div><span class="row" style="gap:6px"><button class="btn-sm" id="lookOutro">${ic('refresh-cw')}</button><button class="btn-sm btn-acc" id="lookUsar">Montar</button></span></div></div>`;
+  html += `<div class="card"><div class="board">${(await Promise.all(SLOTS.map(([k, n]) => slotHTML(k, n)))).join('')}</div>`;
+  if (res.score != null) {
+    html += `<div class="score"><div class="ring" style="--p:${res.score};--c:${corScore(res.score)}"><b>${res.score}%</b></div><div class="grow"><b>${rotuloScore(res.score)}</b><div class="muted small">chance de ficar bom, pelas regras básicas de moda</div></div></div><ul class="why">${res.pros.map(t => `<li class="pro">${ic('circle-plus')}${t}</li>`).join('')}${res.cons.map(t => `<li class="con">${ic('circle-minus')}${t}</li>`).join('')}${res.falta.length ? `<li class="nt">${ic('lightbulb')}Falta: ${res.falta.join(', ')}</li>` : ''}${res.semInfo ? `<li class="nt">${ic('lightbulb')}${res.semInfo} peça(s) sem cor ou caimento. Complete a descrição para uma nota mais precisa</li>` : ''}</ul>`;
+  } else html += `<p class="muted small" style="margin:10px 2px 0">${vazio ? 'Toque em cada parte para escolher a peça, ou deixe o app completar.' : 'Escolha ' + res.falta.join(' e ') + ' para ver a chance de ficar bom.'}</p>`;
+  html += `<div class="row" style="margin-top:12px;gap:8px"><button id="completar" style="flex:1">${ic('wand-sparkles')} Completar</button>${vazio ? '' : `<button id="limpar">${ic('x')}</button>`}</div>`;
+  if (res.score != null) html += `<div class="row" style="margin-top:8px;gap:8px"><button class="btn-acc" id="salvarLook" style="flex:1">${ic('save')} Salvar look</button><button id="usarLook" style="flex:1">${ic('check')} Usei hoje</button></div>`;
+  html += '</div>';
+  // escolher peça para o espaço ativo
+  const ops = R.filter(r => r.parte === slotAtivo);
+  const outras = Object.entries(L).some(([k, v]) => v && k !== slotAtivo);
+  const notaCom = r => outras ? lookScore({ ...L, [slotAtivo]: r }, true).score : null;
+  const ord = ops.map(r => [r, notaCom(r)]).sort((a, b) => (b[1] ?? -1) - (a[1] ?? -1));
+  html += `<h3 class="gh">Escolher: ${PARTE_NOME[slotAtivo]} <span>${ops.length}</span></h3>`;
+  html += ops.length ? `<div class="picker">${(await Promise.all(ord.map(async ([r, sc]) => `<div class="pk ${lookMont[slotAtivo] === r.id ? 'on' : ''}" data-pk="${r.id}">${await fotoOuPh(r)}${sc != null ? `<span class="pk-sc" style="background:${corScore(sc)}">${sc}%</span>` : ''}<div class="nm">${esc(r.nome)}</div></div>`))).join('')}</div>` : `<div class="empty small">Nenhuma peça marcada como ${PARTE_NOME[slotAtivo].toLowerCase()}. <a href="#" id="addParte">Adicionar</a></div>`;
+  if (D.closet.looks.length) {
+    html += '<h3 class="gh">Looks salvos</h3>';
+    for (const l of [...D.closet.looks].reverse()) {
+      const ps = SLOTS.map(([k]) => l.slots?.[k] && pegar(l.slots[k])).filter(Boolean);
+      const sc = l.slots ? lookScore(Object.fromEntries(SLOTS.map(([k]) => [k, l.slots[k] ? pegar(l.slots[k]) : null]))).score : null;
+      html += `<div class="card"><div class="row between"><b>${esc(l.nome)} ${sc != null ? `<span class="chip" style="color:${corScore(sc)}">${sc}%</span>` : ''}</b><span class="row"><button class="btn-sm" data-ed="${l.id}">${ic('pencil')}</button><button class="btn-sm" data-ul="${l.id}">Usei hoje</button><button class="btn-sm btn-del" data-dl="${l.id}">${ic('x')}</button></span></div><div class="look">${(await Promise.all(ps.map(fotoOuPh))).join('')}</div></div>`;
+    }
+  }
+  cv.innerHTML = html;
+  cv.querySelectorAll('[data-slot]').forEach(el => el.onclick = () => { slotAtivo = el.dataset.slot; rCloset(); });
+  cv.querySelectorAll('[data-pk]').forEach(el => el.onclick = () => {
+    const id = el.dataset.pk; lookMont[slotAtivo] = lookMont[slotAtivo] === id ? null : id;
+    if (lookMont[slotAtivo]) { const prox = ['superior', 'inferior', 'calcado'].find(k => !lookMont[k]); if (prox) slotAtivo = prox; }
+    rCloset();
+  });
+  const on = (sel, fn) => { const b = cv.querySelector(sel); if (b) b.onclick = fn; };
+  on('#addParte', e => { e.preventDefault(); editRoupa(null, slotAtivo); });
+  on('#completar', () => { completarLook(); rCloset(); });
+  on('#limpar', () => { lookMont = {}; slotAtivo = 'superior'; rCloset(); });
+  on('#lookUsar', () => { lookMont = {}; ldd.forEach(r => lookMont[r.parte] = r.id); rCloset(); });
+  on('#lookOutro', () => { D.closet.lookExtra = (D.closet.lookExtra || 0) + 1; save(); rCloset(); });
+  on('#salvarLook', () => { const nome = prompt('Nome do look', 'Look ' + (D.closet.looks.length + 1)); if (nome !== null) { const sl = { ...lookMont }; D.closet.looks.push({ id: uid(), nome: nome || 'Look', slots: sl, roupas: Object.values(sl).filter(Boolean) }); lookMont = {}; slotAtivo = 'superior'; save(); rCloset(); } });
+  on('#usarLook', () => { marcarUso(Object.values(lookMont).filter(Boolean)); alert('Marcado como usado hoje!'); });
+  cv.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => { const l = D.closet.looks.find(x => x.id === b.dataset.ed); lookMont = { ...(l.slots || {}) }; window.scrollTo(0, 0); rCloset(); });
+  cv.querySelectorAll('[data-ul]').forEach(b => b.onclick = () => { marcarUso(D.closet.looks.find(l => l.id === b.dataset.ul).roupas); alert('Marcado como usado hoje!'); });
+  cv.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { if (confirm('Apagar look?')) { D.closet.looks = D.closet.looks.filter(l => l.id !== b.dataset.dl); save(); rCloset(); } });
 }
 function marcarUso(ids) { ids.forEach(id => { const r = D.closet.roupas.find(x => x.id === id); if (r && !r.usos.includes(today())) r.usos.push(today()); }); save(); }
-function editRoupa(r) {
-  const novo = !r; r = r ? { ...r, usos: [...r.usos] } : { id: uid(), nome: '', categoria: 'Camiseta', cor: '', qualidade: 4, naoCombina: false, fotoId: null, usos: [], criado: today() };
+function editRoupa(r, parteInicial) {
+  const novo = !r;
+  r = r ? { ...r, usos: [...r.usos], estilos: [...(r.estilos || [])], motivos: [...(r.motivos || [])] }
+    : { id: uid(), nome: '', parte: parteInicial || 'superior', categoria: '', cor: '', caimento: '', estilos: [], descricao: '', nota: 0, motivos: [], motivoOutro: '', naoCombina: false, fotoId: null, usos: [], criado: today() };
   let novaFoto = null;
+  const tipos = p => { const l = PARTES.find(x => x[0] === p)[2]; return r.categoria && !l.includes(r.categoria) && r.parte === p ? [r.categoria, ...l] : l; };
+  const opts = p => tipos(p).map(c => `<option ${r.categoria === c ? 'selected' : ''}>${c}</option>`).join('');
+  const chips = (id, lista, sel) => `<div class="pick" id="${id}">${lista.map(([v, l]) => `<button type="button" data-v="${v}" class="${sel(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   openSheet(`<h2>${novo ? 'Nova peça' : esc(r.nome)}</h2>
   <div id="fp" style="margin-bottom:10px"></div>
-  <label class="btn" style="display:block;text-align:center;margin-bottom:12px;color:var(--text);font-size:15px">${ic('camera')} ${r.fotoId ? 'Trocar foto' : 'Adicionar foto'}<input type="file" accept="image/*" id="ft" style="display:none"></label>
+  <label class="btn" style="display:block;text-align:center;margin-bottom:14px;color:var(--text);font-size:15px">${ic('camera')} ${r.fotoId ? 'Trocar foto' : 'Adicionar foto'}<input type="file" accept="image/*" id="ft" style="display:none"></label>
   <label>Nome</label><input id="n" value="${esc(r.nome)}" placeholder="Ex: Camiseta preta básica">
-  <div class="row"><div class="grow"><label>Categoria</label><select id="c">${cats.map(c => `<option ${r.categoria === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div><div class="grow"><label>Cor</label><input id="cor" value="${esc(r.cor)}" placeholder="preto"></div></div>
-  <label>Qualidade / estado</label><div class="star-pick" id="q">${[1, 2, 3, 4, 5].map(n => `<button data-n="${n}" class="${r.qualidade >= n ? 'on' : ''}">★</button>`).join('')}</div>
+  <label>Parte do look</label>${chips('pt', PARTES.map(p => [p[0], p[1]]), v => r.parte === v)}
+  <label>Tipo</label><select id="c">${opts(r.parte)}</select>
+  <label>Descrição <span class="muted small">(ajuda o app a combinar)</span></label><textarea id="desc" rows="2" placeholder="Ex: camiseta preta lisa, justa, algodão, estilo casual">${esc(r.descricao || '')}</textarea>
+  <div id="entendi" class="entendi"></div>
+  <label>Cor principal</label><div class="cores" id="cor">${CORES.map(([k, nome, hex]) => `<button type="button" data-v="${k}" class="${r.cor === k ? 'on' : ''}" title="${nome}"><span style="background:${hex}"></span><small>${nome}</small></button>`).join('')}</div>
+  <label>Caimento</label>${chips('cai', CAIMENTOS, v => r.caimento === v)}
+  <label>Estilo <span class="muted small">(pode marcar mais de um)</span></label>${chips('est', ESTILOS, v => r.estilos.includes(v))}
+  <label>Nota</label><div class="nota-row"><div class="star-pick" id="q">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-n="${n}"></button>`).join('')}</div><b id="qv"></b></div>
+  <div id="mot" class="${r.nota ? '' : 'hidden'}"><label>Por que essa nota?</label>${chips('mt', MOTIVOS.map(m => [m, m]), v => r.motivos.includes(v))}
+  <input id="mo" class="${r.motivos.includes('Outros') ? '' : 'hidden'}" value="${esc(r.motivoOutro || '')}" placeholder="Qual outro motivo?"></div>
   <label class="row" style="margin:8px 0 14px"><input type="checkbox" id="nc" style="width:auto;margin:0" ${r.naoCombina ? 'checked' : ''}> Não combina mais com o resto / não faz mais sentido</label>
   ${novo ? '' : `<p class="muted small">Usada ${r.usos.length}x · ${usoInfo(r).ult ? 'último uso ' + fmtDate(usoInfo(r).ult) : 'nunca marcada'}</p><button id="usei" style="width:100%;margin-bottom:8px">${r.usos.includes(today()) ? ic('check') + ' Usada hoje (desmarcar)' : ic('shirt') + ' Usei hoje'}</button>`}
   <button class="btn-acc" id="ok" style="width:100%">Salvar</button>${novo ? '' : '<button class="btn-del" id="del" style="width:100%;margin-top:8px">Apagar / doei</button>'}`, async s => {
-    const showFoto = u => s.querySelector('#fp').innerHTML = u ? `<img src="${u}" style="width:100%;max-height:300px;object-fit:contain;border-radius:14px;background:var(--input)">` : '';
+    const $s = q => s.querySelector(q);
+    const showFoto = u => $s('#fp').innerHTML = u ? `<img src="${u}" style="width:100%;max-height:300px;object-fit:contain;border-radius:14px;background:var(--input)">` : '';
     showFoto(await fotoURL(r.fotoId));
-    s.querySelector('#ft').onchange = async e => { const f = e.target.files[0]; if (f) { novaFoto = await resizeImage(f); showFoto(novaFoto); } };
-    s.querySelectorAll('#q [data-n]').forEach(b => b.onclick = () => { r.qualidade = +b.dataset.n; s.querySelectorAll('#q [data-n]').forEach(x => x.classList.toggle('on', +x.dataset.n <= r.qualidade)); });
-    const grab = () => { r.nome = s.querySelector('#n').value.trim() || r.categoria; r.categoria = s.querySelector('#c').value; r.cor = s.querySelector('#cor').value.trim(); r.naoCombina = s.querySelector('#nc').checked; };
+    $s('#ft').onchange = async e => { const f = e.target.files[0]; if (f) { novaFoto = await resizeImage(f); showFoto(novaFoto); } };
+    const marcar = (box, fn) => box.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { fn(b.dataset.v); });
+    const refl = (box, on) => box.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', on(b.dataset.v)));
+    marcar($s('#pt'), v => { r.parte = v; r.categoria = ''; refl($s('#pt'), x => x === r.parte); $s('#c').innerHTML = opts(v); });
+    marcar($s('#cor'), v => { r.cor = r.cor === v ? '' : v; refl($s('#cor'), x => x === r.cor); entendi(); });
+    marcar($s('#cai'), v => { r.caimento = r.caimento === v ? '' : v; refl($s('#cai'), x => x === r.caimento); entendi(); });
+    marcar($s('#est'), v => { r.estilos = r.estilos.includes(v) ? r.estilos.filter(x => x !== v) : [...r.estilos, v]; refl($s('#est'), x => r.estilos.includes(x)); entendi(); });
+    marcar($s('#mt'), v => { r.motivos = r.motivos.includes(v) ? r.motivos.filter(x => x !== v) : [...r.motivos, v]; refl($s('#mt'), x => r.motivos.includes(x)); $s('#mo').classList.toggle('hidden', !r.motivos.includes('Outros')); });
+    // o que o app entendeu da descrição (preenche o que você não marcou)
+    function entendi() {
+      const d = lerDescricao($s('#desc').value + ' ' + $s('#n').value); const t = [];
+      if (!r.cor && d.cor) t.push(corDot(d.cor) + COR[d.cor].nome);
+      if (!r.caimento && d.caimento) t.push(CAIMENTOS.find(c => c[0] === d.caimento)[1]);
+      if (!r.estilos.length) d.estilos.forEach(e => t.push(ESTILO_NOME[e]));
+      $s('#entendi').innerHTML = t.length ? `${ic('sparkles')} O app entendeu: ${t.map(x => `<span class="chip">${x}</span>`).join(' ')}` : '';
+    }
+    $s('#desc').oninput = entendi; $s('#n').oninput = entendi; entendi();
+    const pintar = () => { s.querySelectorAll('#q [data-n]').forEach(b => { const n = +b.dataset.n; b.innerHTML = `<span class="st">${ic('star')}<span class="st-fill" style="width:${r.nota >= n ? 100 : r.nota >= n - .5 ? 50 : 0}%">${ic('star')}</span></span>`; }); $s('#qv').textContent = r.nota ? fmtNota(r.nota) : ''; $s('#mot').classList.toggle('hidden', !r.nota); };
+    s.querySelectorAll('#q [data-n]').forEach(b => b.onclick = e => { const rc = b.getBoundingClientRect(); const meia = e.clientX && e.clientX - rc.left < rc.width / 2; r.nota = +b.dataset.n - (meia ? .5 : 0); pintar(); });
+    pintar();
+    const grab = () => {
+      r.categoria = $s('#c').value; r.nome = $s('#n').value.trim() || r.categoria; r.descricao = $s('#desc').value.trim(); r.motivoOutro = $s('#mo').value.trim(); r.naoCombina = $s('#nc').checked;
+      const d = lerDescricao(r.descricao + ' ' + r.nome); if (!r.cor && d.cor) r.cor = d.cor; if (!r.caimento && d.caimento) r.caimento = d.caimento; if (!r.estilos.length) r.estilos = d.estilos;
+    };
     const commit = async () => { grab(); if (novaFoto) { if (r.fotoId) await delFoto(r.fotoId); r.fotoId = uid(); await putFoto(r.fotoId, novaFoto); fotoCache[r.fotoId] = novaFoto; } const i = D.closet.roupas.findIndex(x => x.id === r.id); if (i >= 0) D.closet.roupas[i] = r; else D.closet.roupas.push(r); save(); closeSheet(); render(); };
-    s.querySelector('#ok').onclick = commit;
-    const u = s.querySelector('#usei'); if (u) u.onclick = () => { r.usos = r.usos.includes(today()) ? r.usos.filter(d => d !== today()) : [...r.usos, today()]; commit(); };
-    const d = s.querySelector('#del'); if (d) d.onclick = async () => { if (confirm('Remover esta peça do closet?')) { if (r.fotoId) await delFoto(r.fotoId); D.closet.roupas = D.closet.roupas.filter(x => x.id !== r.id); D.closet.looks.forEach(l => l.roupas = l.roupas.filter(id => id !== r.id)); save(); closeSheet(); render(); } };
+    $s('#ok').onclick = commit;
+    const u = $s('#usei'); if (u) u.onclick = () => { r.usos = r.usos.includes(today()) ? r.usos.filter(d => d !== today()) : [...r.usos, today()]; commit(); };
+    const d = $s('#del'); if (d) d.onclick = async () => { if (confirm('Remover esta peça do closet?')) { if (r.fotoId) await delFoto(r.fotoId); D.closet.roupas = D.closet.roupas.filter(x => x.id !== r.id); D.closet.looks.forEach(l => { l.roupas = l.roupas.filter(id => id !== r.id); if (l.slots) Object.keys(l.slots).forEach(k => { if (l.slots[k] === r.id) l.slots[k] = null; }); }); save(); closeSheet(); render(); } };
   });
 }
 
 /* ===== Menu: backup ===== */
-$('#menuBtn').onclick = () => openSheet(`<h2>Ajustes <span class="chip">versão 1.0</span></h2><label>Aparência</label><div class="theme-row"><button data-th="dark" class="${tema() === 'dark' ? 'on' : ''}">${ic('moon')} Escuro</button><button data-th="light" class="${tema() === 'light' ? 'on' : ''}">${ic('sun')} Claro</button></div><h2 style="font-size:17px">Backup</h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
+$('#menuBtn').onclick = () => openSheet(`<h2>Ajustes <span class="chip">versão 1.1</span></h2><label>Aparência</label><div class="theme-row"><button data-th="dark" class="${tema() === 'dark' ? 'on' : ''}">${ic('moon')} Escuro</button><button data-th="light" class="${tema() === 'light' ? 'on' : ''}">${ic('sun')} Claro</button></div><h2 style="font-size:17px">Backup</h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
 <button class="btn-acc" id="exp" style="width:100%;margin-bottom:8px">${ic('download')} Exportar backup</button>
 <label class="btn" style="display:block;text-align:center;color:var(--text);font-size:15px">${ic('upload')} Restaurar backup<input type="file" accept="application/json,.json" id="imp" style="display:none"></label>`, s => {
   s.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { localStorage.setItem('zozo-tema', b.dataset.th); aplicarTema(); s.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b)); render(); });
@@ -600,4 +801,5 @@ function aplicarTema() { const t = tema(); document.documentElement.dataset.them
 aplicarTema();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 if (navigator.storage?.persist) navigator.storage.persist();
+migrar();
 render();
