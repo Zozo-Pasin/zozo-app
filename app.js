@@ -625,17 +625,28 @@ async function rCloset() {
   view.innerHTML = seg('closet', [['pecas', 'Peças'], ['looks', 'Montar look'], ['uso', 'Uso'], ['doar', 'Doar']]) + '<div id="cv"></div>';
   const cv = $('#cv');
   if (s === 'pecas') {
-    const f = sub.closetFiltro || 'todas';
-    const conta = p => R.filter(r => r.parte === p).length;
-    let html = `<div class="fchips">${[['todas', 'Todas', R.length], ...PARTES.map(p => [p[0], PARTE_CURTA[p[0]], conta(p[0])])].map(([v, l, n]) => `<button data-f="${v}" class="${f === v ? 'on' : ''}">${l} <span>${n}</span></button>`).join('')}</div>`;
-    const grupos = (f === 'todas' ? PARTES.map(p => p[0]) : [f]).map(p => [p, R.filter(r => r.parte === p).sort((a, b) => a.nome.localeCompare(b.nome))]);
-    const addCard = `<div class="cloth add" id="novo">${ic('plus')}<span>Nova peça</span></div>`;
-    if (!R.length) html += `<div class="grid2">${addCard}</div><div class="empty">Adicione suas roupas com foto e uma descrição curta. O app usa isso para montar e avaliar looks.</div>`;
-    else if (f !== 'todas') html += `<div class="grid2">${addCard}${(await Promise.all(grupos[0][1].map(r => clothCard(r)))).join('')}</div>`;
-    else { let first = true; for (const [p, l] of grupos) { if (!l.length) continue; html += `<h3 class="gh">${PARTE_NOME[p]} <span>${l.length}</span></h3><div class="grid2">${first ? addCard : ''}${(await Promise.all(l.map(r => clothCard(r)))).join('')}</div>`; first = false; } }
+    const ordem = D.closet.ordem || 'nome'; const fechados = D.closet.fechados || [];
+    const corIdx = r => { const c = attr(r).cor; const i = CORES.findIndex(x => x[0] === c); return i < 0 ? 99 : i; };
+    const ultimo = r => usoInfo(r).desde;
+    const ORD = { nome: ['Nome (A a Z)', (a, b) => a.nome.localeCompare(b.nome)],
+      uso_antigo: ['Sem usar há mais tempo', (a, b) => ultimo(b) - ultimo(a)], uso_recente: ['Usadas mais recentemente', (a, b) => ultimo(a) - ultimo(b)],
+      nota_maior: ['Maior nota primeiro', (a, b) => (b.nota || 0) - (a.nota || 0)], nota_menor: ['Menor nota primeiro', (a, b) => (a.nota || 0) - (b.nota || 0)],
+      cor: ['Por cor', (a, b) => corIdx(a) - corIdx(b)] };
+    const cmp = (a, b) => ORD[ordem][1](a, b) || a.nome.localeCompare(b.nome);
+    let html = `<div class="ptools"><label class="ord">${ic('arrow-up-down')}<select id="ordem">${Object.entries(ORD).map(([k, [l]]) => `<option value="${k}" ${k === ordem ? 'selected' : ''}>${l}</option>`).join('')}</select></label><button class="btn-acc" id="novo">${ic('plus')} Nova peça</button></div>`;
+    if (!R.length) html += '<div class="empty">Adicione suas roupas com foto e uma descrição curta. O app usa isso para montar e avaliar looks.</div>';
+    for (const [p] of PARTES) {
+      const l = R.filter(r => r.parte === p).sort(cmp); if (!l.length) continue;
+      const aberto = !fechados.includes(p);
+      html += `<button class="gtog ${aberto ? 'on' : ''}" data-g="${p}">${ic(aberto ? 'chevron-down' : 'chevron-right')}<span class="grow">${PARTE_NOME[p]}</span><span class="gc">${l.length}</span></button>`;
+      if (aberto) html += `<div class="grid2">${(await Promise.all(l.map(r => clothCard(r)))).join('')}</div>`;
+    }
+    if (R.length) html += `<button class="gall" id="todas">${fechados.length ? 'Abrir todas' : 'Fechar todas'}</button>`;
     cv.innerHTML = html;
-    cv.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { sub.closetFiltro = b.dataset.f; rCloset(); });
-    cv.querySelector('#novo').onclick = () => editRoupa(null, f !== 'todas' ? f : null);
+    cv.querySelector('#ordem').onchange = e => { D.closet.ordem = e.target.value; save(); rCloset(); };
+    cv.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { const g = b.dataset.g; D.closet.fechados = fechados.includes(g) ? fechados.filter(x => x !== g) : [...fechados, g]; save(); rCloset(); });
+    const td = cv.querySelector('#todas'); if (td) td.onclick = () => { D.closet.fechados = fechados.length ? [] : PARTES.map(p => p[0]); save(); rCloset(); };
+    cv.querySelector('#novo').onclick = () => editRoupa(null);
     cv.querySelectorAll('[data-r]').forEach(el => el.onclick = () => editRoupa(R.find(r => r.id === el.dataset.r)));
   }
   if (s === 'uso') {
@@ -780,7 +791,7 @@ function editRoupa(r, parteInicial) {
 }
 
 /* ===== Menu: backup ===== */
-$('#menuBtn').onclick = () => openSheet(`<h2>Ajustes <span class="chip">versão 1.1</span></h2><label>Aparência</label><div class="theme-row"><button data-th="dark" class="${tema() === 'dark' ? 'on' : ''}">${ic('moon')} Escuro</button><button data-th="light" class="${tema() === 'light' ? 'on' : ''}">${ic('sun')} Claro</button></div><h2 style="font-size:17px">Backup</h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
+$('#menuBtn').onclick = () => openSheet(`<h2>Ajustes <span class="chip">versão 1.2</span></h2><label>Aparência</label><div class="theme-row"><button data-th="dark" class="${tema() === 'dark' ? 'on' : ''}">${ic('moon')} Escuro</button><button data-th="light" class="${tema() === 'light' ? 'on' : ''}">${ic('sun')} Claro</button></div><h2 style="font-size:17px">Backup</h2><p class="muted small">Seus dados ficam só neste celular. Faça um backup de vez em quando e guarde no Google Drive, por exemplo. Último backup: ${D.ultimoBackup ? fmtDate(D.ultimoBackup) + '/' + D.ultimoBackup.slice(0, 4) : 'nunca'}.</p>
 <button class="btn-acc" id="exp" style="width:100%;margin-bottom:8px">${ic('download')} Exportar backup</button>
 <label class="btn" style="display:block;text-align:center;color:var(--text);font-size:15px">${ic('upload')} Restaurar backup<input type="file" accept="application/json,.json" id="imp" style="display:none"></label>`, s => {
   s.querySelectorAll('[data-th]').forEach(b => b.onclick = () => { localStorage.setItem('zozo-tema', b.dataset.th); aplicarTema(); s.querySelectorAll('[data-th]').forEach(x => x.classList.toggle('on', x === b)); render(); });

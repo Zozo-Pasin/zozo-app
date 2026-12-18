@@ -242,3 +242,12 @@ main{padding-top:8px}
 .sug{padding:12px 14px}
 .empty.small{padding:14px;font-size:14px}
 .empty a{color:var(--acc)}
+.ptools{display:flex;gap:8px;margin:10px 0 6px;align-items:center}
+.ptools .btn-acc{flex:none;padding:10px 14px}
+.ord{flex:1;display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 0 0 10px;color:var(--muted)}
+.ord select{border:0;background:transparent;margin:0;padding:10px 8px 10px 0;font-size:14px}
+.gtog{display:flex;align-items:center;gap:8px;width:100%;background:var(--card);border-radius:14px;padding:12px 14px;margin:10px 0 0;font-size:15px;font-weight:600;text-align:left}
+.gtog .ic{color:var(--muted)}
+.gtog.on{margin-bottom:10px}
+.gtog .gc{font-size:13px;color:var(--muted);font-weight:500;background:var(--card2);border-radius:99px;padding:2px 9px}
+.gall{display:block;margin:14px auto 0;background:none;color:var(--muted);font-size:14px}
